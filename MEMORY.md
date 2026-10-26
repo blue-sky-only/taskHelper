@@ -24,5 +24,6 @@
 
 ## 开发约定
 
-- 业务功能与缺陷修复遵循 `test-driven-development` skill：先写行为测试并确认它按预期失败，再做最小实现，通过后重构。
+- 业务功能与缺陷修复始终遵循 `test-driven-development` skill：先写行为测试并确认它按预期失败，再做最小实现，通过后重构；新会话继续开发时也要遵守这套流程。
 - 项目级进度和验收状态以 [`docs/MVP_TODO.md`](docs/MVP_TODO.md) 为准；产品规则以 [`docs/requirements.md`](docs/requirements.md) 为准；界面规范以 [`DESIGN.md`](DESIGN.md) 为准。
+- `electron-debug` 是开发依赖，仅在开发运行时动态加载，提供应用窗口内的 DevTools 与重载快捷键。

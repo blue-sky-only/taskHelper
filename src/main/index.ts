@@ -61,6 +61,9 @@ function openReminderTarget(target: {
 }
 
 app.whenReady().then(() => {
+  if (is.dev) {
+    void import('electron-debug').then(({ default: electronDebug }) => electronDebug())
+  }
   electronApp.setAppUserModelId('com.taskhelper.app')
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
   ipcMain.on('reminders:renderer-ready', (event) => reminderTargets.markReady(event.sender.id))
