@@ -1,0 +1,95 @@
+import { randomUUID } from 'node:crypto'
+import type Database from 'better-sqlite3'
+
+export type ErrorCode = 'VALIDATION' | 'NOT_FOUND' | 'GROUP_NOT_EMPTY' | 'INTERNAL'
+
+export type Result<T> =
+  { ok: true; data: T } | { ok: false; error: { code: ErrorCode; message: string } }
+
+export interface Group {
+  id: string
+  name: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface GroupService {
+  list(): Result<Group[]>
+  create(input: { name: string }): Result<Group>
+  rename(input: { id: string; name: string }): Result<Group>
+  delete(input: { id: string }): Result<void>
+}
+
+function toGroup(row: { id: string; name: string; created_at: string; updated_at: string }): Group {
+  return {
+    id: row.id,
+    name: row.name,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  }
+}
+
+export function createGroupService(database: Database.Database): GroupService {
+  function getGroup(id: string): Group | undefined {
+    const row = database
+      .prepare('SELECT id, name, created_at, updated_at FROM groups WHERE id = ?')
+      .get(id) as { id: string; name: string; created_at: string; updated_at: string } | undefined
+    return row ? toGroup(row) : undefined
+  }
+
+  function normalizeName(name: unknown): string | undefined {
+    if (typeof name !== 'string') return undefined
+    const normalized = name.trim()
+    return normalized.length > 0 ? normalized : undefined
+  }
+
+  return {
+    list(): Result<Group[]> {
+      const rows = database
+        .prepare('SELECT id, name, created_at, updated_at FROM groups ORDER BY created_at, id')
+        .all() as Array<{ id: string; name: string; created_at: string; updated_at: string }>
+      return { ok: true, data: rows.map(toGroup) }
+    },
+
+    create(input: { name: string }): Result<Group> {
+      const name = normalizeName(input?.name)
+      if (!name) return { ok: false, error: { code: 'VALIDATION', message: '请输入分组名称。' } }
+
+      const timestamp = new Date().toISOString()
+      const group = { id: randomUUID(), name, createdAt: timestamp, updatedAt: timestamp }
+      database
+        .prepare('INSERT INTO groups (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+        .run(group.id, group.name, group.createdAt, group.updatedAt)
+      return { ok: true, data: group }
+    },
+
+    rename(input: { id: string; name: string }): Result<Group> {
+      const name = normalizeName(input?.name)
+      if (!name) return { ok: false, error: { code: 'VALIDATION', message: '请输入分组名称。' } }
+      if (!getGroup(input.id))
+        return { ok: false, error: { code: 'NOT_FOUND', message: '找不到这个分组。' } }
+
+      database
+        .prepare('UPDATE groups SET name = ?, updated_at = ? WHERE id = ?')
+        .run(name, new Date().toISOString(), input.id)
+      const group = getGroup(input.id)
+      if (!group) return { ok: false, error: { code: 'INTERNAL', message: '分组更新后无法读取。' } }
+      return { ok: true, data: group }
+    },
+
+    delete(input: { id: string }): Result<void> {
+      if (!getGroup(input.id))
+        return { ok: false, error: { code: 'NOT_FOUND', message: '找不到这个分组。' } }
+
+      const item = database
+        .prepare('SELECT 1 FROM temporary_items WHERE group_id = ? LIMIT 1')
+        .get(input.id)
+      if (item) {
+        return { ok: false, error: { code: 'GROUP_NOT_EMPTY', message: '请先删除分组中的事项。' } }
+      }
+
+      database.prepare('DELETE FROM groups WHERE id = ?').run(input.id)
+      return { ok: true, data: undefined }
+    }
+  }
+}

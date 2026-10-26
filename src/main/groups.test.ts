@@ -1,0 +1,96 @@
+import Database from 'better-sqlite3'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createAppDatabase } from './database'
+import { createGroupService } from './groups'
+
+describe('分组管理', () => {
+  let database: Database.Database
+  let groups: ReturnType<typeof createGroupService>
+
+  beforeEach(() => {
+    database = createAppDatabase(':memory:')
+    groups = createGroupService(database)
+  })
+
+  afterEach(() => {
+    database.close()
+  })
+
+  it('创建分组时清理首尾空格，并能读取创建结果', () => {
+    const result = groups.create({ name: '  工作  ' })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error('有效分组名称应创建成功')
+
+    expect(result.data.name).toBe('工作')
+    expect(result.data.id).not.toBe('')
+    expect(groups.list()).toEqual({ ok: true, data: [result.data] })
+  })
+
+  it('拒绝空白分组名称', () => {
+    expect(groups.create({ name: '   ' })).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION' }
+    })
+    expect(groups.list()).toEqual({ ok: true, data: [] })
+  })
+
+  it('重命名不存在的分组时返回未找到错误', () => {
+    expect(groups.rename({ id: 'missing-group', name: '新名称' })).toMatchObject({
+      ok: false,
+      error: { code: 'NOT_FOUND' }
+    })
+  })
+
+  it('更新已存在分组的名称', () => {
+    const created = groups.create({ name: '工作' })
+    if (!created.ok) throw new Error('有效分组名称应创建成功')
+
+    const renamed = groups.rename({ id: created.data.id, name: '个人工作' })
+
+    expect(renamed).toMatchObject({ ok: true, data: { id: created.data.id, name: '个人工作' } })
+    expect(groups.list()).toMatchObject({
+      ok: true,
+      data: [{ id: created.data.id, name: '个人工作' }]
+    })
+  })
+
+  it('删除空分组后不再出现在分组列表中', () => {
+    const created = groups.create({ name: '临时分组' })
+    if (!created.ok) throw new Error('有效分组名称应创建成功')
+
+    expect(groups.delete({ id: created.data.id })).toEqual({ ok: true, data: undefined })
+    expect(groups.list()).toEqual({ ok: true, data: [] })
+  })
+
+  it('只允许删除空分组', () => {
+    const created = groups.create({ name: '工作' })
+    if (!created.ok) throw new Error('有效分组名称应创建成功')
+
+    database
+      .prepare(
+        `INSERT INTO temporary_items
+          (id, group_id, title, due_at, reminder_at, completed_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        'item-1',
+        created.data.id,
+        '测试事项',
+        '2026-10-28T09:00:00.000Z',
+        null,
+        null,
+        '2026-10-27T09:00:00.000Z',
+        '2026-10-27T09:00:00.000Z'
+      )
+
+    expect(groups.delete({ id: created.data.id })).toMatchObject({
+      ok: false,
+      error: { code: 'GROUP_NOT_EMPTY' }
+    })
+    expect(groups.list()).toMatchObject({
+      ok: true,
+      data: [{ id: created.data.id, name: '工作' }]
+    })
+  })
+})

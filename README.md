@@ -13,6 +13,7 @@ npm run dev
 
 ```sh
 npm run typecheck
+npm test
 npm run build
 npm run build:mac
 ```
