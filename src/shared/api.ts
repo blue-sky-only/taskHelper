@@ -22,6 +22,38 @@ export interface TemporaryItem extends TemporaryItemInput {
   updatedAt: string
 }
 
+export interface AttachmentTaskInput {
+  groupId: string
+  title: string
+  introduction: string
+  content: string
+  dueAt: string
+  reminderAt: string | null
+}
+
+export interface AttachmentTask extends AttachmentTaskInput {
+  id: string
+  completedAt: string | null
+  archivedAt: string | null
+  folderPath: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AttachmentSubtaskInput {
+  taskId: string
+  title: string
+  dueAt: string
+  reminderAt: string | null
+}
+
+export interface AttachmentSubtask extends AttachmentSubtaskInput {
+  id: string
+  completedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 export interface ReminderNotification {
   id: string
   itemId: string

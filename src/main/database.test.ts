@@ -40,4 +40,48 @@ describe('本机 SQLite 持久化', () => {
     })
     secondRun.close()
   })
+
+  it('将 v1 数据库升级到附件任务、子任务、资料和标签结构并保留旧数据', () => {
+    directory = mkdtempSync(join(tmpdir(), 'taskhelper-migration-'))
+    const filename = join(directory, 'taskhelper.sqlite')
+    const legacy = createAppDatabase(filename)
+    const group = createGroupService(legacy).create({ name: '既有分组' })
+    if (!group.ok) throw new Error('有效分组应创建成功')
+    const item = createTemporaryItemService(legacy).create({
+      groupId: group.data.id,
+      title: '既有临时事项',
+      dueAt: '2026-10-30T09:00:00.000Z',
+      reminderAt: null
+    })
+    if (!item.ok) throw new Error('有效临时事项应创建成功')
+    legacy.close()
+
+    const upgraded = createAppDatabase(filename)
+    const tables = upgraded
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all() as Array<{ name: string }>
+    const versions = upgraded
+      .prepare('SELECT version FROM schema_migrations ORDER BY version')
+      .all() as Array<{ version: number }>
+
+    expect(tables.map((table) => table.name)).toEqual(
+      expect.arrayContaining([
+        'attachment_tasks',
+        'attachment_subtasks',
+        'attachments',
+        'tags',
+        'attachment_task_tags'
+      ])
+    )
+    expect(versions.map(({ version }) => version)).toEqual([1, 2])
+    expect(createGroupService(upgraded).list()).toMatchObject({
+      ok: true,
+      data: [{ id: group.data.id, name: '既有分组' }]
+    })
+    expect(createTemporaryItemService(upgraded).list({ groupId: group.data.id })).toMatchObject({
+      ok: true,
+      data: [{ id: item.data.id, title: '既有临时事项' }]
+    })
+    upgraded.close()
+  })
 })

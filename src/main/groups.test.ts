@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createAppDatabase } from './database'
 import { createGroupService } from './groups'
+import { createAttachmentTaskService } from './attachment-tasks'
 
 describe('分组管理', () => {
   let database: Database.Database
@@ -102,6 +103,30 @@ describe('分组管理', () => {
     expect(groups.list()).toMatchObject({
       ok: true,
       data: [{ id: created.data.id, name: '工作' }]
+    })
+  })
+
+  it('附件分组中有附件任务时也不能删除', () => {
+    const created = groups.create({ name: '项目' })
+    if (!created.ok) throw new Error('有效分组名称应创建成功')
+    const task = createAttachmentTaskService(database).create({
+      groupId: created.data.id,
+      title: '包装提案',
+      introduction: '',
+      content: '',
+      dueAt: '2026-11-03T10:00:00.000Z',
+      reminderAt: null,
+      folderPath: '/tmp/taskhelper-groups-test'
+    })
+    if (!task.ok) throw new Error('有效附件任务应创建成功')
+
+    let result: ReturnType<typeof groups.delete> | undefined
+    expect(() => {
+      result = groups.delete({ id: created.data.id })
+    }).not.toThrow()
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'GROUP_NOT_EMPTY' }
     })
   })
 })

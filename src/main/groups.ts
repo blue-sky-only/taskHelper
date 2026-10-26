@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
 
-export type ErrorCode = 'VALIDATION' | 'NOT_FOUND' | 'GROUP_NOT_EMPTY' | 'INTERNAL'
+export type ErrorCode =
+  'VALIDATION' | 'NOT_FOUND' | 'GROUP_NOT_EMPTY' | 'NOT_READY' | 'CONFLICT' | 'INTERNAL'
 
 export type Result<T> =
   { ok: true; data: T } | { ok: false; error: { code: ErrorCode; message: string } }
@@ -88,8 +89,13 @@ export function createGroupService(database: Database.Database): GroupService {
         return { ok: false, error: { code: 'NOT_FOUND', message: '找不到这个分组。' } }
 
       const item = database
-        .prepare('SELECT 1 FROM temporary_items WHERE group_id = ? LIMIT 1')
-        .get(input.id)
+        .prepare(
+          `SELECT 1 FROM temporary_items WHERE group_id = ?
+           UNION ALL
+           SELECT 1 FROM attachment_tasks WHERE group_id = ?
+           LIMIT 1`
+        )
+        .get(input.id, input.id)
       if (item) {
         return { ok: false, error: { code: 'GROUP_NOT_EMPTY', message: '请先删除分组中的事项。' } }
       }
