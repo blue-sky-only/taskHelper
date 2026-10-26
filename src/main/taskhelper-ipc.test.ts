@@ -310,4 +310,64 @@ describe('TaskHelper preload 与主进程业务接口', () => {
       '[补充说明.pdf](files/补充说明.pdf)'
     )
   })
+
+  it('通过 preload 管理全局标签并确认删除不影响附件任务', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
+    } as unknown as Pick<IpcMain, 'handle'>
+    temporaryDirectory = mkdtempSync(join(tmpdir(), 'taskhelper-tags-ipc-'))
+    const rootPath = join(temporaryDirectory, '附件')
+    mkdirSync(rootPath)
+    registerTaskHelperIpcHandlers(ipcMain, database, {
+      attachmentFiles: {
+        chooseRootDirectory: async () => rootPath,
+        chooseFiles: async () => null,
+        openPath: async () => '',
+        showItemInFolder: () => undefined
+      }
+    })
+    const api = createTaskHelperApi(async (channel, ...args) => {
+      const handler = handlers.get(channel)
+      if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
+      return handler({}, ...args)
+    })
+    const group = await api.groups.create({ name: '标签测试' })
+    if (!group.ok) throw new Error('分组应创建成功')
+    await api.files.chooseRootDirectory()
+    const task = await api.attachmentTasks.create({
+      groupId: group.data.id,
+      title: '标签关联测试',
+      introduction: '',
+      content: '',
+      dueAt: '2026-11-03T10:00:00.000Z',
+      reminderAt: null
+    })
+    if (!task.ok) throw new Error('附件任务应创建成功')
+    const created = await api.tags.create({ name: '客户', color: '#368a82' })
+    if (!created.ok) throw new Error('标签应创建成功')
+
+    expect(
+      await api.attachmentTasks.setTags({ taskId: task.data.id, tagIds: [created.data.id] })
+    ).toMatchObject({
+      ok: true,
+      data: [{ id: created.data.id, name: '客户', color: '#368A82' }]
+    })
+    expect(await api.tags.rename({ id: created.data.id, name: '客户支持' })).toMatchObject({
+      ok: true,
+      data: { name: '客户支持' }
+    })
+    expect(await api.tags.listForTask({ taskId: task.data.id })).toMatchObject({
+      ok: true,
+      data: [{ id: created.data.id, name: '客户支持' }]
+    })
+    expect(await api.tags.delete({ id: created.data.id })).toEqual({ ok: true, data: undefined })
+    expect(await api.tags.listForTask({ taskId: task.data.id })).toEqual({ ok: true, data: [] })
+    expect(await api.attachmentTasks.get({ id: task.data.id })).toMatchObject({
+      ok: true,
+      data: { title: '标签关联测试' }
+    })
+  })
 })

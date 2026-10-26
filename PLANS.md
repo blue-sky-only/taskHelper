@@ -13,7 +13,7 @@
 | P2     | 任务文件夹与资料  | 进行中 | 根目录选择、独立任务目录、复制与重名处理、资料列表、默认应用打开、目录打开、安全图片预览、附件详情导入及临时清单拖放/粘贴创建任务已接入；真实系统交互验收待做。 |
 | P3     | 附件任务工作台    | 已完成 | 双列工作区、任务创建/编辑/详情、子任务维护、资料预览、任务/子任务提醒、满足条件后的确认归档、任务说明同步及归档筛选/恢复已实现。                                |
 | P4     | Markdown 任务说明 | 已完成 | 主进程从数据库生成 `任务说明.md`，随任务、子任务和资料变更重写；仅使用任务文件夹内的相对资料链接，不读取外部修改。                                              |
-| P5     | 全局标签          | 待做   | 唯一名称、预设色彩、多选、跨分组复用、改名同步和确认删除。                                                                                                      |
+| P5     | 全局标签          | 进行中 | 标签服务与类型化 API 已接入：唯一名称、颜色校验、任务多选关联、改名同步和级联解除关联；选择器、管理界面与确认删除待做。                                         |
 | P6     | 手动主题          | 待做   | 跟随系统、浅色、深色三种模式，覆盖页面、弹层、状态、焦点与标签对比度。                                                                                          |
 | P7     | Windows 平台      | 待做   | 托盘驻留、通知、登录启动、文件选择/打开/路径行为及 Windows arm64/x64 打包验收。                                                                                 |
 | P8     | 完整产品交付      | 待做   | 按完整需求逐条验收；更新文档、进度与发布产物，记录无法在当前机器验证的项目。                                                                                    |
@@ -23,7 +23,7 @@
 - `attachmentTasks.list({ groupId, includeArchived? })`、`get({ id })`、`create(input)`、`update(input)`、`setCompleted({ id, completed })`、`archive({ id })`、`restore({ id })`。
 - `subtasks.list({ taskId })`、`create(input)`、`update(input)`、`delete({ id })`、`setCompleted({ id, completed })`。
 - `files.chooseRootDirectory()`、`files.getRootDirectory()`、`files.setRootDirectory({ path })`、`files.addToTask({ taskId, paths })`、`files.open({ attachmentId })`、`files.openTaskFolder({ taskId })`、`files.getImagePreview({ attachmentId })`。
-- `tags.list()`、`create({ name, color })`、`rename({ id, name })`、`delete({ id })`、`attachmentTasks.setTags({ taskId, tagIds })`。
+- `tags.list()`、`create({ name, color })`、`rename({ id, name })`、`delete({ id })`、`listForTask({ taskId })`、`attachmentTasks.setTags({ taskId, tagIds })`。
 - `settings.get()`、`settings.setTheme({ theme: 'system' | 'light' | 'dark' })`；保留现有登录启动与上次分组字段。
 - `temporaryItems` 的系统文件拖放/粘贴只启动附件任务创建流程；不得把资料挂到临时事项。
 

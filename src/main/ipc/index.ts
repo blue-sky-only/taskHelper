@@ -7,6 +7,7 @@ import { createGroupService, type Result } from '../groups'
 import { createReminderService, type ReminderScheduler } from '../reminders'
 import { createSettingsService } from '../settings'
 import { createTaskMarkdownService } from '../task-markdown'
+import { createTagService } from '../tags'
 import { createTemporaryItemService } from '../temporary-items'
 import { registerGroupIpcHandlers } from './groups'
 
@@ -36,6 +37,7 @@ export function registerTaskHelperIpcHandlers(
   const attachmentStorage = createAttachmentStorageService(database)
   const attachmentWorkflow = createAttachmentWorkflow(database, attachmentStorage)
   const taskMarkdown = createTaskMarkdownService(database)
+  const tags = createTagService(database)
 
   async function syncTaskMarkdown<T>(result: Result<T>, taskId: string): Promise<Result<T>> {
     if (!result.ok) return result
@@ -113,6 +115,20 @@ export function registerTaskHelperIpcHandlers(
     if (result.ok) integrations.reminderScheduler?.refresh()
     return result.ok ? syncTaskMarkdown(result, result.data.id) : result
   })
+  ipcMain.handle('attachment-tasks:tags:set', (_event, input) =>
+    tags.setForTask((input ?? {}) as { taskId: string; tagIds: string[] })
+  )
+  ipcMain.handle('tags:list', () => tags.list())
+  ipcMain.handle('tags:create', (_event, input) =>
+    tags.create((input ?? {}) as { name: string; color: string })
+  )
+  ipcMain.handle('tags:rename', (_event, input) =>
+    tags.rename((input ?? {}) as { id: string; name: string })
+  )
+  ipcMain.handle('tags:delete', (_event, input) => tags.delete((input ?? {}) as { id: string }))
+  ipcMain.handle('tags:list-for-task', (_event, input) =>
+    tags.listForTask((input ?? {}) as { taskId: string })
+  )
   ipcMain.handle('subtasks:list', (_event, input) =>
     attachmentWorkflow.subtasks.list((input ?? {}) as { taskId: string })
   )

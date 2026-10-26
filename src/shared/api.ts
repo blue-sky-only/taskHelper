@@ -63,6 +63,14 @@ export interface Attachment {
   createdAt: string
 }
 
+export interface Tag {
+  id: string
+  name: string
+  color: string
+  createdAt: string
+  updatedAt: string
+}
+
 export interface FileImportResult {
   canceled: boolean
   added: Attachment[]
@@ -125,6 +133,7 @@ export interface TaskHelperApi {
     setCompleted(input: { id: string; completed: boolean }): Promise<ApiResult<AttachmentTask>>
     archive(input: { id: string }): Promise<ApiResult<AttachmentTask>>
     restore(input: { id: string }): Promise<ApiResult<AttachmentTask>>
+    setTags(input: { taskId: string; tagIds: string[] }): Promise<ApiResult<Tag[]>>
   }
   subtasks: {
     list(input: { taskId: string }): Promise<ApiResult<AttachmentSubtask[]>>
@@ -143,6 +152,13 @@ export interface TaskHelperApi {
     previewImage(input: { id: string }): Promise<ApiResult<{ dataUrl: string }>>
     open(input: { id: string }): Promise<ApiResult<void>>
     openTaskFolder(input: { taskId: string }): Promise<ApiResult<void>>
+  }
+  tags: {
+    list(): Promise<ApiResult<Tag[]>>
+    create(input: { name: string; color: string }): Promise<ApiResult<Tag>>
+    rename(input: { id: string; name: string }): Promise<ApiResult<Tag>>
+    delete(input: { id: string }): Promise<ApiResult<void>>
+    listForTask(input: { taskId: string }): Promise<ApiResult<Tag[]>>
   }
   archives: {
     listTemporary(input?: { groupId?: string }): Promise<ApiResult<TemporaryItem[]>>
@@ -219,7 +235,8 @@ export function createTaskHelperApi(
       archive: (input) =>
         invoke('attachment-tasks:archive', input) as Promise<ApiResult<AttachmentTask>>,
       restore: (input) =>
-        invoke('attachment-tasks:restore', input) as Promise<ApiResult<AttachmentTask>>
+        invoke('attachment-tasks:restore', input) as Promise<ApiResult<AttachmentTask>>,
+      setTags: (input) => invoke('attachment-tasks:tags:set', input) as Promise<ApiResult<Tag[]>>
     },
     subtasks: {
       list: (input) => invoke('subtasks:list', input) as Promise<ApiResult<AttachmentSubtask[]>>,
@@ -240,6 +257,13 @@ export function createTaskHelperApi(
         invoke('files:preview-image', input) as Promise<ApiResult<{ dataUrl: string }>>,
       open: (input) => invoke('files:open', input) as Promise<ApiResult<void>>,
       openTaskFolder: (input) => invoke('files:open-task-folder', input) as Promise<ApiResult<void>>
+    },
+    tags: {
+      list: () => invoke('tags:list') as Promise<ApiResult<Tag[]>>,
+      create: (input) => invoke('tags:create', input) as Promise<ApiResult<Tag>>,
+      rename: (input) => invoke('tags:rename', input) as Promise<ApiResult<Tag>>,
+      delete: (input) => invoke('tags:delete', input) as Promise<ApiResult<void>>,
+      listForTask: (input) => invoke('tags:list-for-task', input) as Promise<ApiResult<Tag[]>>
     },
     archives: {
       listTemporary: (input) =>
