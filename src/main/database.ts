@@ -145,5 +145,21 @@ export function createAppDatabase(filename: string): Database.Database {
     })()
   }
 
+  const themeMigration = database
+    .prepare('SELECT version FROM schema_migrations WHERE version = 4')
+    .get()
+  if (!themeMigration) {
+    database.transaction(() => {
+      database
+        .prepare(
+          "INSERT INTO settings (key, value) VALUES ('theme', 'system') ON CONFLICT(key) DO NOTHING"
+        )
+        .run()
+      database
+        .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (4, ?)')
+        .run(new Date().toISOString())
+    })()
+  }
+
   return database
 }

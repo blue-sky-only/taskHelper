@@ -18,6 +18,7 @@
 - 附件根目录和资料文件通过 Electron 原生选择器获取；preload 不暴露任意目录路径写入或 Node 文件系统能力。打开附件与任务目录统一由主进程的 `shell.openPath` 和 `shell.showItemInFolder` 执行。
 - 拖放/粘贴到附件任务的资料由 preload 使用 Electron `webUtils.getPathForFile` 将 DOM `File` 转成本机路径，再通过专用类型化 API 交给主进程复制；renderer 不直接提交任意本机路径。
 - 全局标签和附件任务关系使用 SQLite `tags` 与 `attachment_task_tags`；标签删除依靠关联表外键级联解除关系，不删除任务。标签名称按大小写不敏感唯一，任务可多选且可跨分组复用。
+- SQLite v4 为设置增加本机主题偏好 `system | light | dark`，默认 `system`；渲染进程写入 `documentElement.dataset.theme`，系统模式通过 `prefers-color-scheme` 即时变化，人工模式使用同一套 CSS 语义令牌覆盖系统外观。
 - 分组工作台沿用 `DESIGN.md` 的双列信息结构，同时展示临时清单与附件任务；较窄窗口改为上下排列，保证任务类型入口始终可见。
 - 图片预览由主进程读取规范化后的任务目录内文件并返回 data URL；只处理已标记为图片的资料，拒绝符号链接/相对路径越界，单张预览上限 10 MB。
 - SQLite v3 将提醒通知由临时事项外键改为 `(target_type, target_id)` 唯一目标，迁移时保留既有临时事项通知；临时事项、附件任务和子任务共用至多一次调度，完成/归档时显式清除记录。

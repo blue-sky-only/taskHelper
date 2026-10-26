@@ -92,7 +92,10 @@ export interface AppSettings {
   launchAtLogin: boolean
   lastSelectedGroupId: string | null
   attachmentRootDirectory: string | null
+  theme: ThemePreference
 }
+
+export type ThemePreference = 'system' | 'light' | 'dark'
 
 export interface ReminderOpenTarget {
   groupId: string
@@ -173,6 +176,7 @@ export interface TaskHelperApi {
     get(): Promise<ApiResult<AppSettings>>
     setLaunchAtLogin(input: { enabled: boolean }): Promise<ApiResult<AppSettings>>
     setLastSelectedGroup(input: { groupId: string | null }): Promise<ApiResult<AppSettings>>
+    setTheme(input: { theme: ThemePreference }): Promise<ApiResult<AppSettings>>
   }
 }
 
@@ -282,7 +286,8 @@ export function createTaskHelperApi(
       setLaunchAtLogin: (input) =>
         invoke('settings:launch-at-login:set', input) as Promise<ApiResult<AppSettings>>,
       setLastSelectedGroup: (input) =>
-        invoke('settings:last-selected-group:set', input) as Promise<ApiResult<AppSettings>>
+        invoke('settings:last-selected-group:set', input) as Promise<ApiResult<AppSettings>>,
+      setTheme: (input) => invoke('settings:theme:set', input) as Promise<ApiResult<AppSettings>>
     }
   }
 }

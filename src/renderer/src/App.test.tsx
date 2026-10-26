@@ -129,15 +129,39 @@ function makeApi(overrides: Record<string, unknown> = {}): {
     settings: {
       get: vi.fn(async () => ({
         ok: true,
-        data: { launchAtLogin: false, lastSelectedGroupId: null, attachmentRootDirectory: null }
+        data: {
+          launchAtLogin: false,
+          lastSelectedGroupId: null,
+          attachmentRootDirectory: null,
+          theme: 'system'
+        }
       })),
       setLaunchAtLogin: vi.fn(async () => ({
         ok: true,
-        data: { launchAtLogin: true, lastSelectedGroupId: null, attachmentRootDirectory: null }
+        data: {
+          launchAtLogin: true,
+          lastSelectedGroupId: null,
+          attachmentRootDirectory: null,
+          theme: 'system'
+        }
       })),
       setLastSelectedGroup: vi.fn(async () => ({
         ok: true,
-        data: { launchAtLogin: false, lastSelectedGroupId: null, attachmentRootDirectory: null }
+        data: {
+          launchAtLogin: false,
+          lastSelectedGroupId: null,
+          attachmentRootDirectory: null,
+          theme: 'system'
+        }
+      })),
+      setTheme: vi.fn(async ({ theme }: { theme: 'system' | 'light' | 'dark' }) => ({
+        ok: true,
+        data: {
+          launchAtLogin: false,
+          lastSelectedGroupId: null,
+          attachmentRootDirectory: null,
+          theme
+        }
       }))
     },
     ...overrides
@@ -222,6 +246,20 @@ describe('TaskHelper 主界面', () => {
     await user.click(screen.getByRole('button', { name: '打开任务文件夹' }))
 
     expect(api.files.openTaskFolder).toHaveBeenCalledWith({ taskId: attachmentTask.id })
+  })
+
+  it('设置中选择主题后保存偏好并应用到页面', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /设置/ }))
+
+    const themeSelect = screen.getByRole('combobox', { name: '外观' })
+    expect(themeSelect).toHaveProperty('value', 'system')
+    await user.selectOptions(themeSelect, 'dark')
+
+    await waitFor(() => expect(api.settings.setTheme).toHaveBeenCalledWith({ theme: 'dark' }))
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'))
   })
 
   it('创建附件任务时可选择已有全局标签并保存关联', async () => {
@@ -339,7 +377,8 @@ describe('TaskHelper 主界面', () => {
       data: {
         launchAtLogin: false,
         lastSelectedGroupId: 'group-1',
-        attachmentRootDirectory: '/tmp/资料'
+        attachmentRootDirectory: '/tmp/资料',
+        theme: 'system' as const
       }
     }))
     const file = new File(['客户资料'], '客户资料.pdf', { type: 'application/pdf' })
@@ -373,7 +412,8 @@ describe('TaskHelper 主界面', () => {
       data: {
         launchAtLogin: false,
         lastSelectedGroupId: 'group-1',
-        attachmentRootDirectory: '/tmp/资料'
+        attachmentRootDirectory: '/tmp/资料',
+        theme: 'system' as const
       }
     }))
     const file = new File(['需求'], '需求说明.md', { type: 'text/markdown' })
@@ -669,7 +709,8 @@ describe('TaskHelper 主界面', () => {
           data: {
             launchAtLogin: false,
             lastSelectedGroupId: 'group-2',
-            attachmentRootDirectory: null
+            attachmentRootDirectory: null,
+            theme: 'system' as const
           }
         }))
       }

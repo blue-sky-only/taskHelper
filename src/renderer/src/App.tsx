@@ -7,6 +7,7 @@ import type {
   Group,
   ReminderNotification,
   Tag,
+  ThemePreference,
   TemporaryItem
 } from '../../shared/api'
 import type { ReminderOpenTarget } from '../../shared/api'
@@ -78,7 +79,8 @@ function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings>({
     launchAtLogin: false,
     lastSelectedGroupId: null,
-    attachmentRootDirectory: null
+    attachmentRootDirectory: null,
+    theme: 'system'
   })
   const [view, setView] = useState<View>('list')
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -92,6 +94,10 @@ function App(): React.JSX.Element {
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null
   const selectedAttachmentTask =
     attachmentTasks.find((task) => task.id === selectedAttachmentTaskId) ?? null
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.theme
+  }, [settings.theme])
 
   const loadGroups = useCallback(async () => {
     setLoading(true)
@@ -714,6 +720,16 @@ function App(): React.JSX.Element {
       return
     }
     setSettings(result.data)
+  }
+
+  async function setTheme(theme: ThemePreference): Promise<void> {
+    const result = await api.settings.setTheme({ theme })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setSettings((current) => ({ ...current, theme: result.data.theme }))
+    setError('')
   }
 
   return (
@@ -1366,10 +1382,24 @@ function App(): React.JSX.Element {
                 onChange={(event) => void setLaunchAtLogin(event.target.checked)}
               />
             </div>
+            <div className="settings-row settings-theme-row">
+              <div>
+                <h2>外观</h2>
+                <p>选择 TaskHelper 的颜色显示方式。</p>
+              </div>
+              <select
+                aria-label="外观"
+                value={settings.theme}
+                onChange={(event) => void setTheme(event.target.value as ThemePreference)}
+              >
+                <option value="system">跟随系统</option>
+                <option value="light">浅色</option>
+                <option value="dark">深色</option>
+              </select>
+            </div>
             <div className="settings-note">
-              外观跟随 macOS 系统设置。清单数据只保存在这台 Mac
-              上。若未收到提醒，请在系统设置的“通知”中允许 TaskHelper；开发运行版需要签名后才能通过
-              macOS 通知服务。
+              清单数据只保存在这台 Mac 上。若未收到提醒，请在系统设置的“通知”中允许
+              TaskHelper；开发运行版需要签名后才能通过 macOS 通知服务。
             </div>
           </section>
         )}

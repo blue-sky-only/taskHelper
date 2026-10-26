@@ -97,7 +97,10 @@ describe('本机 SQLite 持久化', () => {
         'attachment_task_tags'
       ])
     )
-    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3])
+    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3, 4])
+    expect(upgraded.prepare("SELECT value FROM settings WHERE key = 'theme'").get()).toEqual({
+      value: 'system'
+    })
     expect(
       upgraded
         .prepare('SELECT target_type, target_id FROM reminder_notifications WHERE id = ?')

@@ -12,6 +12,7 @@
   --warning: #9a5a14;
   --danger: #a83f3b;
   --focus: #176c70;
+  --accent-contrast: #fff;
   font-family:
     system-ui,
     -apple-system,
@@ -26,7 +27,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
     --canvas: #1b2528;
     --surface: #243135;
     --ink: #e8f0f0;
@@ -37,7 +39,27 @@
     --warning: #f1b866;
     --danger: #f18f88;
     --focus: #72c0be;
+    --accent-contrast: #162426;
   }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #1b2528;
+  --surface: #243135;
+  --ink: #e8f0f0;
+  --muted: #b0c0c1;
+  --accent: #72c0be;
+  --accent-soft: #30494a;
+  --line: #3c4c50;
+  --warning: #f1b866;
+  --danger: #f18f88;
+  --focus: #72c0be;
+  --accent-contrast: #162426;
 }
 
 * {
@@ -226,16 +248,11 @@ h1 {
 }
 .primary-button {
   border: 1px solid var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
   background: var(--accent);
 }
 .primary-button:hover {
   filter: brightness(0.92);
-}
-@media (prefers-color-scheme: dark) {
-  .primary-button {
-    color: #162426;
-  }
 }
 .quiet-button {
   border: 1px solid transparent;
@@ -556,6 +573,16 @@ h1 {
   width: 16px;
   height: 16px;
   accent-color: var(--accent);
+}
+.settings-theme-row select {
+  min-width: 160px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
 }
 .settings-note {
   margin-top: 20px;

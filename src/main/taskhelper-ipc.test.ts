@@ -63,11 +63,26 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     expect(await api.archives.listTemporary()).toEqual({ ok: true, data: [] })
     expect(await api.settings.get()).toEqual({
       ok: true,
-      data: { launchAtLogin: false, lastSelectedGroupId: null, attachmentRootDirectory: null }
+      data: {
+        launchAtLogin: false,
+        lastSelectedGroupId: null,
+        attachmentRootDirectory: null,
+        theme: 'system'
+      }
     })
+    expect(await api.settings.setTheme({ theme: 'dark' })).toMatchObject({
+      ok: true,
+      data: { theme: 'dark' }
+    })
+    expect(await api.settings.get()).toMatchObject({ ok: true, data: { theme: 'dark' } })
     expect(await api.settings.setLaunchAtLogin({ enabled: true })).toEqual({
       ok: true,
-      data: { launchAtLogin: true, lastSelectedGroupId: null, attachmentRootDirectory: null }
+      data: {
+        launchAtLogin: true,
+        lastSelectedGroupId: null,
+        attachmentRootDirectory: null,
+        theme: 'dark'
+      }
     })
     expect(await api.settings.setLastSelectedGroup({ groupId: group.data.id })).toMatchObject({
       ok: true,
@@ -96,7 +111,12 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     })
     expect(await api.settings.get()).toEqual({
       ok: true,
-      data: { launchAtLogin: false, lastSelectedGroupId: null, attachmentRootDirectory: null }
+      data: {
+        launchAtLogin: false,
+        lastSelectedGroupId: null,
+        attachmentRootDirectory: null,
+        theme: 'system'
+      }
     })
   })
 
