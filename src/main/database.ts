@@ -116,5 +116,34 @@ export function createAppDatabase(filename: string): Database.Database {
     })()
   }
 
+  const reminderMigration = database
+    .prepare('SELECT version FROM schema_migrations WHERE version = 3')
+    .get()
+  if (!reminderMigration) {
+    database.transaction(() => {
+      database.exec(`
+        ALTER TABLE reminder_notifications RENAME TO reminder_notifications_v2;
+
+        CREATE TABLE reminder_notifications (
+          id TEXT PRIMARY KEY,
+          target_type TEXT NOT NULL CHECK (target_type IN ('temporaryItem', 'attachmentTask', 'subtask')),
+          target_id TEXT NOT NULL,
+          triggered_at TEXT NOT NULL,
+          UNIQUE (target_type, target_id)
+        );
+
+        INSERT INTO reminder_notifications (id, target_type, target_id, triggered_at)
+          SELECT id, 'temporaryItem', item_id, triggered_at FROM reminder_notifications_v2;
+
+        DROP TABLE reminder_notifications_v2;
+        CREATE INDEX reminder_notifications_target_idx
+          ON reminder_notifications(target_type, target_id);
+      `)
+      database
+        .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (3, ?)')
+        .run(new Date().toISOString())
+    })()
+  }
+
   return database
 }

@@ -115,8 +115,10 @@ describe('临时事项管理', () => {
     })
     if (!created.ok) throw new Error('有效事项应创建成功')
     database
-      .prepare('INSERT INTO reminder_notifications (id, item_id, triggered_at) VALUES (?, ?, ?)')
-      .run('notice-1', created.data.id, '2026-10-28T08:00:00.000Z')
+      .prepare(
+        'INSERT INTO reminder_notifications (id, target_type, target_id, triggered_at) VALUES (?, ?, ?, ?)'
+      )
+      .run('notice-1', 'temporaryItem', created.data.id, '2026-10-28T08:00:00.000Z')
 
     items.setCompleted({ id: created.data.id, completed: true })
 
@@ -132,8 +134,10 @@ describe('临时事项管理', () => {
     })
     if (!created.ok) throw new Error('有效事项应创建成功')
     database
-      .prepare('INSERT INTO reminder_notifications (id, item_id, triggered_at) VALUES (?, ?, ?)')
-      .run('notice-1', created.data.id, '2026-10-28T08:00:00.000Z')
+      .prepare(
+        'INSERT INTO reminder_notifications (id, target_type, target_id, triggered_at) VALUES (?, ?, ?, ?)'
+      )
+      .run('notice-1', 'temporaryItem', created.data.id, '2026-10-28T08:00:00.000Z')
 
     expect(items.delete({ id: created.data.id })).toEqual({ ok: true, data: undefined })
     expect(database.prepare('SELECT id FROM reminder_notifications').all()).toEqual([])

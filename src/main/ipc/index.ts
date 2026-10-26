@@ -64,40 +64,66 @@ export function registerTaskHelperIpcHandlers(
   ipcMain.handle('attachment-tasks:get', (_event, input) =>
     attachmentWorkflow.get((input ?? {}) as { id: string })
   )
-  ipcMain.handle('attachment-tasks:create', (_event, input) =>
-    attachmentWorkflow.create((input ?? {}) as Parameters<typeof attachmentWorkflow.create>[0])
-  )
-  ipcMain.handle('attachment-tasks:update', (_event, input) =>
-    attachmentWorkflow.update((input ?? {}) as Parameters<typeof attachmentWorkflow.update>[0])
-  )
-  ipcMain.handle('attachment-tasks:set-completed', (_event, input) =>
-    attachmentWorkflow.setCompleted((input ?? {}) as { id: string; completed: boolean })
-  )
-  ipcMain.handle('attachment-tasks:archive', (_event, input) =>
-    attachmentWorkflow.archive((input ?? {}) as { id: string })
-  )
-  ipcMain.handle('attachment-tasks:restore', (_event, input) =>
-    attachmentWorkflow.restore((input ?? {}) as { id: string })
-  )
+  ipcMain.handle('attachment-tasks:create', async (_event, input) => {
+    const result = await attachmentWorkflow.create(
+      (input ?? {}) as Parameters<typeof attachmentWorkflow.create>[0]
+    )
+    if (result.ok) integrations.reminderScheduler?.refresh()
+    return result
+  })
+  ipcMain.handle('attachment-tasks:update', (_event, input) => {
+    const result = attachmentWorkflow.update(
+      (input ?? {}) as Parameters<typeof attachmentWorkflow.update>[0]
+    )
+    if (result.ok) integrations.reminderScheduler?.refresh()
+    return result
+  })
+  ipcMain.handle('attachment-tasks:set-completed', (_event, input) => {
+    const result = attachmentWorkflow.setCompleted(
+      (input ?? {}) as { id: string; completed: boolean }
+    )
+    if (result.ok) integrations.reminderScheduler?.refresh()
+    return result
+  })
+  ipcMain.handle('attachment-tasks:archive', (_event, input) => {
+    const result = attachmentWorkflow.archive((input ?? {}) as { id: string })
+    if (result.ok) integrations.reminderScheduler?.refresh()
+    return result
+  })
+  ipcMain.handle('attachment-tasks:restore', (_event, input) => {
+    const result = attachmentWorkflow.restore((input ?? {}) as { id: string })
+    if (result.ok) integrations.reminderScheduler?.refresh()
+    return result
+  })
   ipcMain.handle('subtasks:list', (_event, input) =>
     attachmentWorkflow.subtasks.list((input ?? {}) as { taskId: string })
   )
-  ipcMain.handle('subtasks:create', (_event, input) =>
-    attachmentWorkflow.subtasks.create(
+  ipcMain.handle('subtasks:create', (_event, input) => {
+    const result = attachmentWorkflow.subtasks.create(
       (input ?? {}) as Parameters<typeof attachmentWorkflow.subtasks.create>[0]
     )
-  )
-  ipcMain.handle('subtasks:update', (_event, input) =>
-    attachmentWorkflow.subtasks.update(
+    if (result.ok) integrations.reminderScheduler?.refresh()
+    return result
+  })
+  ipcMain.handle('subtasks:update', (_event, input) => {
+    const result = attachmentWorkflow.subtasks.update(
       (input ?? {}) as Parameters<typeof attachmentWorkflow.subtasks.update>[0]
     )
-  )
-  ipcMain.handle('subtasks:set-completed', (_event, input) =>
-    attachmentWorkflow.subtasks.setCompleted((input ?? {}) as { id: string; completed: boolean })
-  )
-  ipcMain.handle('subtasks:delete', (_event, input) =>
-    attachmentWorkflow.subtasks.delete((input ?? {}) as { id: string })
-  )
+    if (result.ok) integrations.reminderScheduler?.refresh()
+    return result
+  })
+  ipcMain.handle('subtasks:set-completed', (_event, input) => {
+    const result = attachmentWorkflow.subtasks.setCompleted(
+      (input ?? {}) as { id: string; completed: boolean }
+    )
+    if (result.ok) integrations.reminderScheduler?.refresh()
+    return result
+  })
+  ipcMain.handle('subtasks:delete', (_event, input) => {
+    const result = attachmentWorkflow.subtasks.delete((input ?? {}) as { id: string })
+    if (result.ok) integrations.reminderScheduler?.refresh()
+    return result
+  })
   ipcMain.handle('files:choose-root-directory', async () => {
     if (!integrations.attachmentFiles) {
       return { ok: false, error: { code: 'INTERNAL', message: '当前无法打开文件夹选择窗口。' } }

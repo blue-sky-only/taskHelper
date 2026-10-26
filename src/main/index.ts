@@ -48,7 +48,12 @@ function createWindow(): BrowserWindow {
   return window
 }
 
-function openReminderTarget(target: { groupId: string; itemId: string }): void {
+function openReminderTarget(target: {
+  groupId: string
+  itemId: string
+  targetType?: 'temporaryItem' | 'attachmentTask' | 'subtask'
+  parentTaskId?: string | null
+}): void {
   const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : createWindow()
   window.show()
   window.focus()
@@ -69,7 +74,12 @@ app.whenReady().then(() => {
         })
         notification.on('failed', (_event, reason) => console.error('系统通知发送失败：', reason))
         notification.on('click', () =>
-          openReminderTarget({ groupId: notice.groupId, itemId: notice.itemId })
+          openReminderTarget({
+            groupId: notice.groupId,
+            itemId: notice.itemId,
+            targetType: notice.targetType,
+            parentTaskId: notice.parentTaskId
+          })
         )
         notification.show()
       }

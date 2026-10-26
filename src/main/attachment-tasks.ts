@@ -210,9 +210,18 @@ export function createAttachmentTaskService(database: Database.Database): Attach
         return failure('VALIDATION', '无法更新附件任务状态。')
       if (!getTask(input.id)) return failure('NOT_FOUND', '找不到这个附件任务。')
       const timestamp = new Date().toISOString()
-      database
-        .prepare('UPDATE attachment_tasks SET completed_at = ?, updated_at = ? WHERE id = ?')
-        .run(input.completed ? timestamp : null, timestamp, input.id)
+      database.transaction(() => {
+        database
+          .prepare('UPDATE attachment_tasks SET completed_at = ?, updated_at = ? WHERE id = ?')
+          .run(input.completed ? timestamp : null, timestamp, input.id)
+        if (input.completed) {
+          database
+            .prepare(
+              "DELETE FROM reminder_notifications WHERE target_type = 'attachmentTask' AND target_id = ?"
+            )
+            .run(input.id)
+        }
+      })()
       const task = getTask(input.id)
       return task ? { ok: true, data: task } : failure('INTERNAL', '附件任务状态更新后无法读取。')
     },
@@ -233,9 +242,19 @@ export function createAttachmentTaskService(database: Database.Database): Attach
           `还有 ${incomplete.count + Number(!task.completedAt)} 项任务未完成。`
         )
       const timestamp = new Date().toISOString()
-      database
-        .prepare('UPDATE attachment_tasks SET archived_at = ?, updated_at = ? WHERE id = ?')
-        .run(timestamp, timestamp, input.id)
+      database.transaction(() => {
+        database
+          .prepare('UPDATE attachment_tasks SET archived_at = ?, updated_at = ? WHERE id = ?')
+          .run(timestamp, timestamp, input.id)
+        database
+          .prepare(
+            `DELETE FROM reminder_notifications
+             WHERE (target_type = 'attachmentTask' AND target_id = ?)
+               OR (target_type = 'subtask' AND target_id IN
+                 (SELECT id FROM attachment_subtasks WHERE task_id = ?))`
+          )
+          .run(input.id, input.id)
+      })()
       const archived = getTask(input.id)
       return archived
         ? { ok: true, data: archived }

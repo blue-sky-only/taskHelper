@@ -4,6 +4,8 @@ import { createAppDatabase } from './database'
 import { createGroupService } from './groups'
 import { createReminderService, createReminderScheduler } from './reminders'
 import { createTemporaryItemService } from './temporary-items'
+import { createAttachmentTaskService } from './attachment-tasks'
+import { createAttachmentSubtaskService } from './attachment-subtasks'
 
 describe('提醒记录与调度', () => {
   let database: Database.Database
@@ -125,6 +127,52 @@ describe('提醒记录与调度', () => {
     expect(send).toHaveBeenCalledOnce()
     scheduler.refresh()
     expect(send).toHaveBeenCalledOnce()
+    scheduler.stop()
+  })
+
+  it('调度附件任务和子任务提醒一次，并在各自完成后移除通知', () => {
+    const task = createAttachmentTaskService(database).create({
+      groupId,
+      title: '任务提醒',
+      introduction: '',
+      content: '',
+      dueAt: '2026-10-28T10:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z',
+      folderPath: '/tmp/task-reminder'
+    })
+    if (!task.ok) throw new Error('附件任务应创建成功')
+    const subtask = createAttachmentSubtaskService(database).create({
+      taskId: task.data.id,
+      title: '子任务提醒',
+      dueAt: '2026-10-28T11:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z'
+    })
+    if (!subtask.ok) throw new Error('子任务应创建成功')
+    vi.setSystemTime(new Date('2026-10-27T10:00:00.000Z'))
+    const send = vi.fn()
+    const scheduler = createReminderScheduler(database, send)
+    scheduler.start()
+
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls.map(([notice]) => notice.targetType).sort()).toEqual([
+      'attachmentTask',
+      'subtask'
+    ])
+    const listed = createReminderService(database).listNotifications()
+    if (!listed.ok) throw new Error('应用内提醒应读取成功')
+    expect(
+      listed.data.map(({ itemId, targetType, itemTitle }) => ({ itemId, targetType, itemTitle }))
+    ).toEqual(
+      expect.arrayContaining([
+        { itemId: task.data.id, targetType: 'attachmentTask', itemTitle: '任务提醒' },
+        { itemId: subtask.data.id, targetType: 'subtask', itemTitle: '子任务提醒' }
+      ])
+    )
+
+    createAttachmentTaskService(database).setCompleted({ id: task.data.id, completed: true })
+    createAttachmentSubtaskService(database).setCompleted({ id: subtask.data.id, completed: true })
+    scheduler.refresh()
+    expect(createReminderService(database).listNotifications()).toEqual({ ok: true, data: [] })
     scheduler.stop()
   })
 })

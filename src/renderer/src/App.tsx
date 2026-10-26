@@ -61,7 +61,9 @@ function App(): React.JSX.Element {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [focusItemId, setFocusItemId] = useState<string | null>(null)
+  const [focusSubtaskId, setFocusSubtaskId] = useState<string | null>(null)
   const lastScrolledItemId = useRef<string | null>(null)
+  const lastScrolledSubtaskId = useRef<string | null>(null)
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null
   const selectedAttachmentTask =
     attachmentTasks.find((task) => task.id === selectedAttachmentTaskId) ?? null
@@ -90,8 +92,19 @@ function App(): React.JSX.Element {
 
   const openItem = useCallback((target: ReminderOpenTarget) => {
     setSelectedGroupId(target.groupId)
-    setFocusItemId(target.itemId)
-    lastScrolledItemId.current = null
+    if (target.targetType === 'attachmentTask' || target.targetType === 'subtask') {
+      setSelectedAttachmentTaskId(
+        target.targetType === 'subtask' ? (target.parentTaskId ?? null) : target.itemId
+      )
+      setFocusSubtaskId(target.targetType === 'subtask' ? target.itemId : null)
+      lastScrolledSubtaskId.current = null
+      setFocusItemId(null)
+    } else {
+      setSelectedAttachmentTaskId(null)
+      setFocusSubtaskId(null)
+      setFocusItemId(target.itemId)
+      lastScrolledItemId.current = null
+    }
     setView('list')
   }, [])
 
@@ -164,6 +177,19 @@ function App(): React.JSX.Element {
     if (view === 'list' && selectedAttachmentTaskId)
       void Promise.resolve().then(() => loadAttachmentDetails(selectedAttachmentTaskId))
   }, [view, selectedAttachmentTaskId, loadAttachmentDetails])
+
+  useEffect(() => {
+    if (
+      !focusSubtaskId ||
+      focusSubtaskId === lastScrolledSubtaskId.current ||
+      !subtasks.some((subtask) => subtask.id === focusSubtaskId)
+    )
+      return
+    document
+      .getElementById(`subtask-${focusSubtaskId}`)
+      ?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    lastScrolledSubtaskId.current = focusSubtaskId
+  }, [focusSubtaskId, subtasks])
 
   useEffect(() => {
     if (
@@ -804,7 +830,7 @@ function App(): React.JSX.Element {
               ) : (
                 <ul className="subtask-list">
                   {subtasks.map((subtask) => (
-                    <li className="subtask-row" key={subtask.id}>
+                    <li className="subtask-row" id={`subtask-${subtask.id}`} key={subtask.id}>
                       <button
                         className={`check-button ${subtask.completedAt ? 'checked' : ''}`}
                         aria-label={
@@ -969,7 +995,14 @@ function App(): React.JSX.Element {
                     <button
                       className="notice-link"
                       aria-label={`打开提醒：${notice.itemTitle}`}
-                      onClick={() => openItem({ groupId: notice.groupId, itemId: notice.itemId })}
+                      onClick={() =>
+                        openItem({
+                          groupId: notice.groupId,
+                          itemId: notice.itemId,
+                          targetType: notice.targetType,
+                          parentTaskId: notice.parentTaskId
+                        })
+                      }
                     >
                       <span className="item-title">{notice.itemTitle}</span>
                       <span className="item-meta">

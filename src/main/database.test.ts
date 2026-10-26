@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createAppDatabase } from './database'
 import { createGroupService } from './groups'
@@ -44,7 +45,27 @@ describe('本机 SQLite 持久化', () => {
   it('将 v1 数据库升级到附件任务、子任务、资料和标签结构并保留旧数据', () => {
     directory = mkdtempSync(join(tmpdir(), 'taskhelper-migration-'))
     const filename = join(directory, 'taskhelper.sqlite')
-    const legacy = createAppDatabase(filename)
+    const legacy = new Database(filename)
+    legacy.pragma('foreign_keys = ON')
+    legacy.exec(`
+      CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
+      INSERT INTO schema_migrations (version, applied_at) VALUES (1, '2026-10-27T00:00:00.000Z');
+      CREATE TABLE groups (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      CREATE TABLE temporary_items (
+        id TEXT PRIMARY KEY,
+        group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE RESTRICT,
+        title TEXT NOT NULL, due_at TEXT NOT NULL, reminder_at TEXT, completed_at TEXT,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      CREATE TABLE reminder_notifications (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL REFERENCES temporary_items(id) ON DELETE CASCADE,
+        triggered_at TEXT NOT NULL
+      );
+      CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    `)
     const group = createGroupService(legacy).create({ name: '既有分组' })
     if (!group.ok) throw new Error('有效分组应创建成功')
     const item = createTemporaryItemService(legacy).create({
@@ -54,6 +75,9 @@ describe('本机 SQLite 持久化', () => {
       reminderAt: null
     })
     if (!item.ok) throw new Error('有效临时事项应创建成功')
+    legacy
+      .prepare('INSERT INTO reminder_notifications (id, item_id, triggered_at) VALUES (?, ?, ?)')
+      .run('legacy-notice', item.data.id, '2026-10-30T08:00:00.000Z')
     legacy.close()
 
     const upgraded = createAppDatabase(filename)
@@ -73,7 +97,12 @@ describe('本机 SQLite 持久化', () => {
         'attachment_task_tags'
       ])
     )
-    expect(versions.map(({ version }) => version)).toEqual([1, 2])
+    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3])
+    expect(
+      upgraded
+        .prepare('SELECT target_type, target_id FROM reminder_notifications WHERE id = ?')
+        .get('legacy-notice')
+    ).toEqual({ target_type: 'temporaryItem', target_id: item.data.id })
     expect(createGroupService(upgraded).list()).toMatchObject({
       ok: true,
       data: [{ id: group.data.id, name: '既有分组' }]

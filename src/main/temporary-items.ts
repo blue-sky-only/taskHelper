@@ -161,7 +161,11 @@ export function createTemporaryItemService(database: Database.Database): Tempora
           .prepare('UPDATE temporary_items SET completed_at = ?, updated_at = ? WHERE id = ?')
           .run(input.completed ? timestamp : null, timestamp, input.id)
         if (input.completed)
-          database.prepare('DELETE FROM reminder_notifications WHERE item_id = ?').run(input.id)
+          database
+            .prepare(
+              "DELETE FROM reminder_notifications WHERE target_type = 'temporaryItem' AND target_id = ?"
+            )
+            .run(input.id)
       })
       transaction()
       const item = getItem(input.id)
@@ -172,7 +176,14 @@ export function createTemporaryItemService(database: Database.Database): Tempora
       if (typeof input?.id !== 'string' || !input.id.trim())
         return failure('VALIDATION', '无法删除这个事项。')
       if (!getItem(input.id)) return failure('NOT_FOUND', '找不到这个事项。')
-      database.prepare('DELETE FROM temporary_items WHERE id = ?').run(input.id)
+      database.transaction(() => {
+        database
+          .prepare(
+            "DELETE FROM reminder_notifications WHERE target_type = 'temporaryItem' AND target_id = ?"
+          )
+          .run(input.id)
+        database.prepare('DELETE FROM temporary_items WHERE id = ?').run(input.id)
+      })()
       return { ok: true, data: undefined }
     }
   }

@@ -72,6 +72,8 @@ export interface FileImportResult {
 export interface ReminderNotification {
   id: string
   itemId: string
+  targetType?: 'temporaryItem' | 'attachmentTask' | 'subtask'
+  parentTaskId?: string | null
   triggeredAt: string
   groupId: string
   groupName: string
@@ -87,6 +89,8 @@ export interface AppSettings {
 export interface ReminderOpenTarget {
   groupId: string
   itemId: string
+  targetType?: 'temporaryItem' | 'attachmentTask' | 'subtask'
+  parentTaskId?: string | null
 }
 
 export interface TaskHelperApi {
