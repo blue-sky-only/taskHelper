@@ -1,7 +1,15 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ApiResult, Group, TaskHelperApi, TemporaryItem } from '../../shared/api'
+import type {
+  ApiResult,
+  Attachment,
+  AttachmentSubtask,
+  AttachmentTask,
+  Group,
+  TaskHelperApi,
+  TemporaryItem
+} from '../../shared/api'
 import App from './App'
 
 const empty = <T,>(): ApiResult<T> => ({ ok: true, data: [] as T })
@@ -27,6 +35,20 @@ function makeApi(overrides: Record<string, unknown> = {}): {
     createdAt: group.createdAt,
     updatedAt: group.updatedAt
   }
+  const attachmentTask: AttachmentTask = {
+    id: 'attachment-1',
+    groupId: group.id,
+    title: '客户提案',
+    introduction: '整理客户资料',
+    content: '完成第一版方案',
+    dueAt: '2026-10-30T09:00:00.000Z',
+    reminderAt: null,
+    completedAt: null,
+    archivedAt: null,
+    folderPath: '/tmp/客户提案-attachment-1',
+    createdAt: group.createdAt,
+    updatedAt: group.updatedAt
+  }
   const api = {
     groups: {
       list: vi.fn(async () => ({ ok: true, data: [group] })),
@@ -43,6 +65,35 @@ function makeApi(overrides: Record<string, unknown> = {}): {
         ok: true,
         data: { ...item, completedAt: '2026-10-27T10:00:00.000Z' }
       }))
+    },
+    attachmentTasks: {
+      list: vi.fn(async () => ({ ok: true, data: [] as AttachmentTask[] })),
+      get: vi.fn(async () => ({ ok: true, data: attachmentTask })),
+      create: vi.fn(async () => ({ ok: true, data: attachmentTask })),
+      update: vi.fn(async () => ({ ok: true, data: attachmentTask })),
+      setCompleted: vi.fn(async () => ({ ok: true, data: attachmentTask })),
+      archive: vi.fn(async () => ({ ok: true, data: attachmentTask })),
+      restore: vi.fn(async () => ({ ok: true, data: attachmentTask }))
+    },
+    subtasks: {
+      list: vi.fn(async () => ({ ok: true, data: [] as AttachmentSubtask[] })),
+      create: vi.fn(async () => ({ ok: true, data: {} as AttachmentSubtask })),
+      update: vi.fn(async () => ({ ok: true, data: {} as AttachmentSubtask })),
+      setCompleted: vi.fn(async () => ({ ok: true, data: {} as AttachmentSubtask })),
+      delete: vi.fn(async () => ({ ok: true, data: undefined }))
+    },
+    files: {
+      chooseRootDirectory: vi.fn(async () => ({
+        ok: true,
+        data: { launchAtLogin: false, lastSelectedGroupId: null, attachmentRootDirectory: '/tmp' }
+      })),
+      chooseAndAddToTask: vi.fn(async () => ({
+        ok: true,
+        data: { canceled: false, added: [] as Attachment[], failed: [] }
+      })),
+      list: vi.fn(async () => ({ ok: true, data: [] as Attachment[] })),
+      open: vi.fn(async () => ({ ok: true, data: undefined })),
+      openTaskFolder: vi.fn(async () => ({ ok: true, data: undefined }))
     },
     archives: {
       listTemporary: vi.fn(async () => empty<TemporaryItem[]>()),
@@ -76,6 +127,35 @@ function makeApi(overrides: Record<string, unknown> = {}): {
 afterEach(cleanup)
 
 describe('TaskHelper 主界面', () => {
+  it('在双列工作台同时显示两类任务，并创建带必填截止时间的附件任务', async () => {
+    const user = userEvent.setup()
+    const { api, group } = makeApi()
+    render(<App />)
+    await screen.findByRole('heading', { name: group.name })
+
+    expect(screen.getByRole('region', { name: '临时清单' })).toBeTruthy()
+    expect(await screen.findByRole('region', { name: '附件任务' })).toBeTruthy()
+    expect(await screen.findByText('此分组还没有附件任务。')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '新建附件任务' }))
+    const dialog = screen.getByRole('dialog', { name: '新建附件任务' })
+    await user.type(within(dialog).getByLabelText('任务名称'), '客户提案')
+    await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-30T09:00')
+    await user.type(within(dialog).getByLabelText('介绍'), '整理客户资料')
+    await user.type(within(dialog).getByLabelText('任务内容'), '完成第一版方案')
+    await user.click(within(dialog).getByRole('button', { name: '保存任务' }))
+
+    await waitFor(() =>
+      expect(api.attachmentTasks.create).toHaveBeenCalledWith({
+        groupId: group.id,
+        title: '客户提案',
+        introduction: '整理客户资料',
+        content: '完成第一版方案',
+        dueAt: new Date('2026-10-30T09:00').toISOString(),
+        reminderAt: null
+      })
+    )
+  })
+
   it('没有分组时引导创建，并在创建后打开空清单', async () => {
     const user = userEvent.setup()
     const createdGroup: Group = {

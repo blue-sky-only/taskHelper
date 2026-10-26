@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import type { AppSettings, Group, ReminderNotification, TemporaryItem } from '../../shared/api'
+import type {
+  AppSettings,
+  AttachmentTask,
+  Group,
+  ReminderNotification,
+  TemporaryItem
+} from '../../shared/api'
 import type { ReminderOpenTarget } from '../../shared/api'
 
 type View = 'list' | 'archive' | 'notifications' | 'settings'
 type Dialog =
   | { kind: 'group'; group?: Group }
   | { kind: 'item'; item?: TemporaryItem }
+  | { kind: 'attachment-task'; task?: AttachmentTask }
   | { kind: 'delete-item'; item: TemporaryItem }
   | { kind: 'delete-group'; group: Group }
   | null
@@ -30,6 +37,7 @@ function App(): React.JSX.Element {
   const [groups, setGroups] = useState<Group[]>([])
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null)
   const [items, setItems] = useState<TemporaryItem[]>([])
+  const [attachmentTasks, setAttachmentTasks] = useState<AttachmentTask[]>([])
   const [archives, setArchives] = useState<TemporaryItem[]>([])
   const [notifications, setNotifications] = useState<ReminderNotification[]>([])
   const [archiveGroupId, setArchiveGroupId] = useState('')
@@ -52,6 +60,7 @@ function App(): React.JSX.Element {
     const [groupResult, settingsResult] = await Promise.all([api.groups.list(), api.settings.get()])
     if (groupResult.ok) {
       setGroups(groupResult.data)
+      if (settingsResult.ok) setSettings(settingsResult.data)
       setSelectedGroupId((current) =>
         current && groupResult.data.some((group) => group.id === current)
           ? current
@@ -97,10 +106,24 @@ function App(): React.JSX.Element {
     [api]
   )
 
+  const loadAttachmentTasks = useCallback(
+    async (groupId: string) => {
+      const result = await api.attachmentTasks.list({ groupId })
+      if (result.ok) setAttachmentTasks(result.data)
+      else setError(result.error.message)
+    },
+    [api]
+  )
+
   useEffect(() => {
     if (view === 'list' && selectedGroupId)
       void Promise.resolve().then(() => loadItems(selectedGroupId))
   }, [view, selectedGroupId, loadItems])
+
+  useEffect(() => {
+    if (view === 'list' && selectedGroupId)
+      void Promise.resolve().then(() => loadAttachmentTasks(selectedGroupId))
+  }, [view, selectedGroupId, loadAttachmentTasks])
 
   useEffect(() => {
     if (
@@ -202,6 +225,54 @@ function App(): React.JSX.Element {
         ? current.map((item) => (item.id === result.data.id ? result.data : item))
         : [...current, result.data]
     )
+    setError('')
+    setDialog(null)
+  }
+
+  async function beginAttachmentTask(): Promise<void> {
+    setError('')
+    if (!settings.attachmentRootDirectory) {
+      const result = await api.files.chooseRootDirectory()
+      if (!result.ok) {
+        setError(result.error.message)
+        return
+      }
+      setSettings(result.data)
+      if (!result.data.attachmentRootDirectory) {
+        setError('创建附件任务前，请先选择资料目录。')
+        return
+      }
+    }
+    setReminderEnabled(false)
+    setDialog({ kind: 'attachment-task' })
+  }
+
+  async function saveAttachmentTask(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault()
+    if (!selectedGroup) return
+    const form = new FormData(event.currentTarget)
+    const title = String(form.get('title') ?? '').trim()
+    const dueValue = String(form.get('dueAt') ?? '')
+    const reminderValue = String(form.get('reminderAt') ?? '')
+    const introduction = String(form.get('introduction') ?? '')
+    const content = String(form.get('content') ?? '')
+    if (!title || !dueValue) {
+      setError('请填写任务名称和截止日期、时间。')
+      return
+    }
+    const result = await api.attachmentTasks.create({
+      groupId: selectedGroup.id,
+      title,
+      introduction,
+      content,
+      dueAt: new Date(dueValue).toISOString(),
+      reminderAt: reminderEnabled && reminderValue ? new Date(reminderValue).toISOString() : null
+    })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setAttachmentTasks((current) => [...current, result.data])
     setError('')
     setDialog(null)
   }
@@ -357,7 +428,7 @@ function App(): React.JSX.Element {
           <>
             <header className="page-header">
               <div>
-                <div className="eyebrow">临时清单</div>
+                <div className="eyebrow">分组工作台</div>
                 <h1>{selectedGroup.name}</h1>
               </div>
               <div className="header-actions">
@@ -374,7 +445,7 @@ function App(): React.JSX.Element {
                   删除分组
                 </button>
                 <button
-                  className="primary-button"
+                  className="quiet-button"
                   onClick={() => {
                     setError('')
                     setReminderEnabled(false)
@@ -383,78 +454,138 @@ function App(): React.JSX.Element {
                 >
                   ＋ 添加事项
                 </button>
-              </div>
-            </header>
-            <div className="list-heading">
-              <h2>事项</h2>
-              <span>{items.length} 项</span>
-            </div>
-            {orderedItems.length === 0 ? (
-              <div className="empty-list">
-                <span className="empty-rule" />
-                <p>这里还没有事项。</p>
-                <button
-                  className="text-button"
-                  onClick={() => {
-                    setReminderEnabled(false)
-                    setDialog({ kind: 'item' })
-                  }}
-                >
-                  添加第一项
+                <button className="primary-button" onClick={() => void beginAttachmentTask()}>
+                  ＋ 新建附件任务
                 </button>
               </div>
-            ) : (
-              <ul className="item-list">
-                {orderedItems.map((item) => (
-                  <li
-                    id={`item-${item.id}`}
-                    className={`item-row ${item.completedAt ? 'is-complete' : ''}`}
-                    key={item.id}
-                  >
+            </header>
+            <div className="workbench-grid">
+              <section className="workbench-column" aria-label="临时清单">
+                <div className="list-heading">
+                  <h2>事项</h2>
+                  <span>{items.length} 项</span>
+                </div>
+                {orderedItems.length === 0 ? (
+                  <div className="empty-list">
+                    <span className="empty-rule" />
+                    <p>这里还没有事项。</p>
                     <button
-                      className={`check-button ${item.completedAt ? 'checked' : ''}`}
-                      aria-label={item.completedAt ? `恢复${item.title}` : `完成${item.title}`}
-                      onClick={() => void toggleItem(item)}
+                      className="text-button"
+                      onClick={() => {
+                        setReminderEnabled(false)
+                        setDialog({ kind: 'item' })
+                      }}
                     >
-                      {item.completedAt ? '✓' : ''}
+                      添加第一项
                     </button>
-                    <div className="item-copy">
-                      <div className="item-title">{item.title}</div>
-                      <div className="item-meta">
-                        {item.completedAt
-                          ? `完成于 ${displayDate(item.completedAt)}`
-                          : item.reminderAt
-                            ? `提醒于 ${displayDate(item.reminderAt)}`
-                            : '未设置提醒'}
-                      </div>
-                    </div>
-                    <div className="item-date">
-                      <span>截止</span>
-                      {displayDate(item.dueAt)}
-                    </div>
-                    <div className="item-actions">
-                      <button
-                        className="icon-button"
-                        aria-label={`编辑${item.title}`}
-                        onClick={() => {
-                          setReminderEnabled(Boolean(item.reminderAt))
-                          setDialog({ kind: 'item', item })
-                        }}
+                  </div>
+                ) : (
+                  <ul className="item-list">
+                    {orderedItems.map((item) => (
+                      <li
+                        id={`item-${item.id}`}
+                        className={`item-row ${item.completedAt ? 'is-complete' : ''}`}
+                        key={item.id}
                       >
-                        编辑
-                      </button>
-                      <button
-                        className="icon-button danger-text"
-                        aria-label={`删除${item.title}`}
-                        onClick={() => setDialog({ kind: 'delete-item', item })}
-                      >
-                        删除
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+                        <button
+                          className={`check-button ${item.completedAt ? 'checked' : ''}`}
+                          aria-label={item.completedAt ? `恢复${item.title}` : `完成${item.title}`}
+                          onClick={() => void toggleItem(item)}
+                        >
+                          {item.completedAt ? '✓' : ''}
+                        </button>
+                        <div className="item-copy">
+                          <div className="item-title">{item.title}</div>
+                          <div className="item-meta">
+                            {item.completedAt
+                              ? `完成于 ${displayDate(item.completedAt)}`
+                              : item.reminderAt
+                                ? `提醒于 ${displayDate(item.reminderAt)}`
+                                : '未设置提醒'}
+                          </div>
+                        </div>
+                        <div className="item-date">
+                          <span>截止</span>
+                          {displayDate(item.dueAt)}
+                        </div>
+                        <div className="item-actions">
+                          <button
+                            className="icon-button"
+                            aria-label={`编辑${item.title}`}
+                            onClick={() => {
+                              setReminderEnabled(Boolean(item.reminderAt))
+                              setDialog({ kind: 'item', item })
+                            }}
+                          >
+                            编辑
+                          </button>
+                          <button
+                            className="icon-button danger-text"
+                            aria-label={`删除${item.title}`}
+                            onClick={() => setDialog({ kind: 'delete-item', item })}
+                          >
+                            删除
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+              <section className="workbench-column" aria-label="附件任务">
+                <div className="list-heading">
+                  <h2>附件任务</h2>
+                  <span>{attachmentTasks.length} 项</span>
+                </div>
+                {attachmentTasks.length === 0 ? (
+                  <div className="empty-list">
+                    <span className="empty-rule" />
+                    <p>此分组还没有附件任务。</p>
+                    <button className="text-button" onClick={() => void beginAttachmentTask()}>
+                      新建附件任务
+                    </button>
+                  </div>
+                ) : (
+                  <ul className="attachment-task-list">
+                    {attachmentTasks.map((task) => (
+                      <li className="attachment-task-row" key={task.id}>
+                        <button
+                          className={`check-button ${task.completedAt ? 'checked' : ''}`}
+                          aria-label={task.completedAt ? `恢复${task.title}` : `完成${task.title}`}
+                          onClick={() => {
+                            void api.attachmentTasks
+                              .setCompleted({ id: task.id, completed: !task.completedAt })
+                              .then((result) => {
+                                if (result.ok)
+                                  setAttachmentTasks((current) =>
+                                    current.map((entry) =>
+                                      entry.id === task.id ? result.data : entry
+                                    )
+                                  )
+                                else setError(result.error.message)
+                              })
+                          }}
+                        >
+                          {task.completedAt ? '✓' : ''}
+                        </button>
+                        <div className="item-copy">
+                          <div
+                            className={`item-title ${task.completedAt ? 'completed-title' : ''}`}
+                          >
+                            {task.title}
+                          </div>
+                          <div className="item-meta">{task.introduction || '暂无介绍'}</div>
+                        </div>
+                        <div className="item-date">
+                          <span>截止</span>
+                          {displayDate(task.dueAt)}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
           </>
         )}
         {!loading && view === 'archive' && (
@@ -676,6 +807,94 @@ function App(): React.JSX.Element {
                 </button>
                 <button className="primary-button" type="submit">
                   保存事项
+                </button>
+              </div>
+            </form>
+          )}
+          {dialog.kind === 'attachment-task' && (
+            <form
+              className="dialog task-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="attachment-task-dialog-title"
+              onSubmit={(event) => void saveAttachmentTask(event)}
+            >
+              <h2 id="attachment-task-dialog-title">
+                {dialog.task ? '编辑附件任务' : '新建附件任务'}
+              </h2>
+              <label>
+                任务名称
+                <input
+                  autoFocus
+                  name="title"
+                  aria-label="任务名称"
+                  required
+                  maxLength={160}
+                  defaultValue={dialog.task?.title ?? ''}
+                />
+              </label>
+              <label>
+                介绍
+                <textarea
+                  name="introduction"
+                  aria-label="介绍"
+                  rows={2}
+                  maxLength={2000}
+                  defaultValue={dialog.task?.introduction ?? ''}
+                />
+              </label>
+              <label>
+                任务内容
+                <textarea
+                  name="content"
+                  aria-label="任务内容"
+                  rows={4}
+                  defaultValue={dialog.task?.content ?? ''}
+                />
+              </label>
+              <label>
+                截止日期和时间
+                <input
+                  name="dueAt"
+                  aria-label="截止日期和时间"
+                  type="datetime-local"
+                  required
+                  defaultValue={dialog.task ? localDateTime(dialog.task.dueAt) : ''}
+                />
+              </label>
+              <label className="reminder-toggle">
+                <input
+                  type="checkbox"
+                  checked={reminderEnabled}
+                  onChange={(event) => setReminderEnabled(event.target.checked)}
+                />
+                设置提醒
+              </label>
+              {reminderEnabled && (
+                <label>
+                  提醒时间
+                  <input
+                    name="reminderAt"
+                    aria-label="提醒时间"
+                    type="datetime-local"
+                    required
+                    defaultValue={
+                      dialog.task?.reminderAt ? localDateTime(dialog.task.reminderAt) : ''
+                    }
+                  />
+                </label>
+              )}
+              {error && (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="dialog-actions">
+                <button type="button" className="quiet-button" onClick={() => setDialog(null)}>
+                  取消
+                </button>
+                <button className="primary-button" type="submit">
+                  保存任务
                 </button>
               </div>
             </form>
