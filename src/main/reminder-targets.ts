@@ -6,6 +6,14 @@ export interface ReminderTargetDispatcher {
   forget(windowId: number): void
 }
 
+export function registerReminderWindowCleanup(
+  window: { webContents: { id: number }; on(event: 'closed', listener: () => void): unknown },
+  forget: (windowId: number) => void
+): void {
+  const windowId = window.webContents.id
+  window.on('closed', () => forget(windowId))
+}
+
 export function createReminderTargetDispatcher(
   send: (windowId: number, target: ReminderOpenTarget) => void
 ): ReminderTargetDispatcher {

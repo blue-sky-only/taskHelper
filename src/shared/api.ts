@@ -67,6 +67,7 @@ export interface TaskHelperApi {
   reminders: {
     listNotifications(): Promise<ApiResult<ReminderNotification[]>>
     onOpenItem(listener: (target: ReminderOpenTarget) => void): () => void
+    onNotificationsChanged(listener: () => void): () => void
   }
   settings: {
     get(): Promise<ApiResult<AppSettings>>
@@ -77,10 +78,12 @@ export interface TaskHelperApi {
 
 export type IpcInvoke = (channel: string, ...args: unknown[]) => Promise<unknown>
 export type IpcSubscribe = (listener: (target: ReminderOpenTarget) => void) => () => void
+export type IpcVoidSubscribe = (listener: () => void) => () => void
 
 export function createTaskHelperApi(
   invoke: IpcInvoke,
-  subscribe: IpcSubscribe = () => () => undefined
+  subscribe: IpcSubscribe = () => () => undefined,
+  subscribeNotifications: IpcVoidSubscribe = () => () => undefined
 ): TaskHelperApi {
   return {
     groups: {
@@ -108,7 +111,8 @@ export function createTaskHelperApi(
     reminders: {
       listNotifications: () =>
         invoke('reminders:notifications:list') as Promise<ApiResult<ReminderNotification[]>>,
-      onOpenItem: (listener) => subscribe(listener)
+      onOpenItem: (listener) => subscribe(listener),
+      onNotificationsChanged: (listener) => subscribeNotifications(listener)
     },
     settings: {
       get: () => invoke('settings:get') as Promise<ApiResult<AppSettings>>,

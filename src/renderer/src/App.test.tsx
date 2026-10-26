@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult, Group, TaskHelperApi, TemporaryItem } from '../../shared/api'
@@ -50,7 +50,8 @@ function makeApi(overrides: Record<string, unknown> = {}): {
     },
     reminders: {
       listNotifications: vi.fn(async () => empty<never[]>()),
-      onOpenItem: vi.fn(() => () => undefined)
+      onOpenItem: vi.fn(() => () => undefined),
+      onNotificationsChanged: vi.fn(() => () => undefined)
     },
     settings: {
       get: vi.fn(async () => ({
@@ -186,7 +187,8 @@ describe('TaskHelper 主界面', () => {
             }
           ]
         })),
-        onOpenItem: vi.fn(() => () => undefined)
+        onOpenItem: vi.fn(() => () => undefined),
+        onNotificationsChanged: vi.fn(() => () => undefined)
       },
       temporaryItems: {
         ...makeApiTemporaryItems(item),
@@ -199,6 +201,40 @@ describe('TaskHelper 主界面', () => {
 
     expect(await screen.findByRole('heading', { name: group.name })).toBeTruthy()
     expect(screen.getByText(item.title)).toBeTruthy()
+  })
+
+  it('停留在通知页时收到新提醒会立即更新列表', async () => {
+    const user = userEvent.setup()
+    const notice = {
+      id: 'notice-live',
+      itemId: 'item-live',
+      triggeredAt: '2026-10-27T08:00:00.000Z',
+      groupId: 'group-1',
+      groupName: '工作',
+      itemTitle: '刚触发的提醒'
+    }
+    let notifications: (typeof notice)[] = []
+    let notifyChanged: (() => void) | undefined
+    makeApi({
+      reminders: {
+        listNotifications: vi.fn(async () => ({ ok: true, data: notifications })),
+        onOpenItem: vi.fn(() => () => undefined),
+        onNotificationsChanged: vi.fn((listener: () => void) => {
+          notifyChanged = listener
+          return () => {
+            notifyChanged = undefined
+          }
+        })
+      }
+    })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /通知/ }))
+    expect(screen.getByText('目前没有待处理的提醒。')).toBeTruthy()
+
+    notifications = [notice]
+    await act(async () => notifyChanged?.())
+
+    expect(await screen.findByText('刚触发的提醒')).toBeTruthy()
   })
 
   it('归档列表可按原分组筛选事项', async () => {

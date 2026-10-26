@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createReminderTargetDispatcher } from './reminder-targets'
+import { createReminderTargetDispatcher, registerReminderWindowCleanup } from './reminder-targets'
 
 describe('系统通知目标分发', () => {
   it('renderer 订阅完成前点击通知时暂存目标，并在就绪后只发送一次', () => {
@@ -39,5 +39,27 @@ describe('系统通知目标分发', () => {
     dispatcher.markReady(7)
 
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('窗口关闭时使用销毁前缓存的窗口 ID 清理状态', () => {
+    let closed = false
+    let onClosed: (() => void) | undefined
+    const forget = vi.fn()
+    const window = {
+      webContents: {
+        get id() {
+          if (closed) throw new Error('Object has been destroyed')
+          return 11
+        }
+      },
+      on: (_event: 'closed', listener: () => void) => {
+        onClosed = listener
+      }
+    }
+
+    registerReminderWindowCleanup(window, forget)
+    closed = true
+    expect(() => onClosed?.()).not.toThrow()
+    expect(forget).toHaveBeenCalledWith(11)
   })
 })

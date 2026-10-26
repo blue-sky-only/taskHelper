@@ -76,6 +76,17 @@ function App(): React.JSX.Element {
 
   useEffect(() => api.reminders.onOpenItem(openItem), [api, openItem])
 
+  useEffect(
+    () =>
+      api.reminders.onNotificationsChanged(() => {
+        void api.reminders.listNotifications().then((result) => {
+          if (result.ok) setNotifications(result.data)
+          else setError(result.error.message)
+        })
+      }),
+    [api]
+  )
+
   const loadItems = useCallback(
     async (groupId: string) => {
       const result = await api.temporaryItems.list({ groupId })

@@ -11,6 +11,11 @@ const taskHelper = createTaskHelperApi(
     ipcRenderer.on('reminders:open-item', handler)
     ipcRenderer.send('reminders:renderer-ready')
     return () => ipcRenderer.removeListener('reminders:open-item', handler)
+  },
+  (listener) => {
+    const handler = (): void => listener()
+    ipcRenderer.on('reminders:notifications-changed', handler)
+    return () => ipcRenderer.removeListener('reminders:notifications-changed', handler)
   }
 )
 

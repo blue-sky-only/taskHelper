@@ -5,7 +5,7 @@ import icon from '../../resources/icon.png?asset'
 import { createAppDatabase } from './database'
 import { registerTaskHelperIpcHandlers } from './ipc'
 import { createReminderScheduler } from './reminders'
-import { createReminderTargetDispatcher } from './reminder-targets'
+import { createReminderTargetDispatcher, registerReminderWindowCleanup } from './reminder-targets'
 
 let database: ReturnType<typeof createAppDatabase> | undefined
 let reminderScheduler: ReturnType<typeof createReminderScheduler> | undefined
@@ -30,9 +30,9 @@ function createWindow(): BrowserWindow {
     }
   })
   mainWindow = window
+  registerReminderWindowCleanup(window, (windowId) => reminderTargets.forget(windowId))
   window.on('ready-to-show', () => window.show())
   window.on('closed', () => {
-    reminderTargets.forget(window.webContents.id)
     if (mainWindow === window) mainWindow = null
   })
   window.webContents.setWindowOpenHandler((details) => {
@@ -61,16 +61,23 @@ app.whenReady().then(() => {
   ipcMain.on('reminders:renderer-ready', (event) => reminderTargets.markReady(event.sender.id))
   database = createAppDatabase(join(app.getPath('userData'), 'taskhelper.sqlite'))
   reminderScheduler = createReminderScheduler(database, (notice) => {
-    if (!Notification.isSupported()) return
-    const notification = new Notification({
-      title: notice.itemTitle,
-      body: `${notice.groupName} · 截止 ${new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(notice.triggeredAt))}`
-    })
-    notification.on('failed', (_event, reason) => console.error('系统通知发送失败：', reason))
-    notification.on('click', () =>
-      openReminderTarget({ groupId: notice.groupId, itemId: notice.itemId })
-    )
-    notification.show()
+    try {
+      if (Notification.isSupported()) {
+        const notification = new Notification({
+          title: notice.itemTitle,
+          body: `${notice.groupName} · 截止 ${new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(notice.triggeredAt))}`
+        })
+        notification.on('failed', (_event, reason) => console.error('系统通知发送失败：', reason))
+        notification.on('click', () =>
+          openReminderTarget({ groupId: notice.groupId, itemId: notice.itemId })
+        )
+        notification.show()
+      }
+    } finally {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('reminders:notifications-changed')
+      }
+    }
   })
   registerTaskHelperIpcHandlers(ipcMain, database, {
     reminderScheduler,
