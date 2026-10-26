@@ -15,7 +15,7 @@ type ArchiveKind = 'temporary' | 'attachment'
 type Dialog =
   | { kind: 'group'; group?: Group }
   | { kind: 'item'; item?: TemporaryItem }
-  | { kind: 'attachment-task'; task?: AttachmentTask }
+  | { kind: 'attachment-task'; task?: AttachmentTask; initialTitle?: string }
   | { kind: 'subtask'; taskId: string; subtask?: AttachmentSubtask }
   | { kind: 'delete-subtask'; subtask: AttachmentSubtask }
   | { kind: 'archive-attachment-task'; task: AttachmentTask }
@@ -51,6 +51,7 @@ function App(): React.JSX.Element {
   const [archives, setArchives] = useState<TemporaryItem[]>([])
   const [attachmentArchives, setAttachmentArchives] = useState<AttachmentTask[]>([])
   const [fileDropActive, setFileDropActive] = useState(false)
+  const [pendingAttachmentFiles, setPendingAttachmentFiles] = useState<File[]>([])
   const [notifications, setNotifications] = useState<ReminderNotification[]>([])
   const [archiveGroupId, setArchiveGroupId] = useState('')
   const [archiveKind, setArchiveKind] = useState<ArchiveKind>('temporary')
@@ -324,7 +325,10 @@ function App(): React.JSX.Element {
     setDialog(null)
   }
 
-  async function beginAttachmentTask(): Promise<void> {
+  async function beginAttachmentTask(input?: {
+    initialTitle: string
+    files: File[]
+  }): Promise<void> {
     setError('')
     if (!settings.attachmentRootDirectory) {
       const result = await api.files.chooseRootDirectory()
@@ -339,7 +343,8 @@ function App(): React.JSX.Element {
       }
     }
     setReminderEnabled(false)
-    setDialog({ kind: 'attachment-task' })
+    setPendingAttachmentFiles(input?.files ?? [])
+    setDialog({ kind: 'attachment-task', initialTitle: input?.initialTitle })
   }
 
   async function saveAttachmentTask(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -377,6 +382,18 @@ function App(): React.JSX.Element {
     )
     setError('')
     setDialog(null)
+    if (dialog?.kind === 'attachment-task' && !dialog.task && pendingAttachmentFiles.length > 0) {
+      const files = pendingAttachmentFiles
+      setPendingAttachmentFiles([])
+      setSelectedAttachmentTaskId(result.data.id)
+      const imported = await api.files.addDroppedToTask({ taskId: result.data.id, files })
+      if (!imported.ok) setError(imported.error.message)
+      else
+        setError(
+          imported.data.failed.map((failure) => `${failure.path}：${failure.message}`).join('；')
+        )
+      await loadAttachmentDetails(result.data.id)
+    }
   }
 
   async function saveSubtask(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -688,11 +705,40 @@ function App(): React.JSX.Element {
               </div>
             </header>
             <div className="workbench-grid">
-              <section className="workbench-column" aria-label="临时清单">
+              <section
+                className={`workbench-column temporary-drop-zone ${fileDropActive ? 'is-drop-active' : ''}`}
+                aria-label="临时清单"
+                onDragOver={(event) => {
+                  if (event.dataTransfer.types.includes('Files')) {
+                    event.preventDefault()
+                    setFileDropActive(true)
+                  }
+                }}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                    setFileDropActive(false)
+                }}
+                onDrop={(event) => {
+                  event.preventDefault()
+                  setFileDropActive(false)
+                  const files = Array.from(event.dataTransfer.files)
+                  if (files.length > 0)
+                    void beginAttachmentTask({ initialTitle: files[0].name, files })
+                }}
+                onPaste={(event) => {
+                  const files = Array.from(event.clipboardData.files)
+                  if (files.length === 0) return
+                  event.preventDefault()
+                  void beginAttachmentTask({ initialTitle: files[0].name, files })
+                }}
+              >
                 <div className="list-heading">
                   <h2>事项</h2>
                   <span>{items.length} 项</span>
                 </div>
+                <p className="file-drop-hint" aria-live="polite">
+                  {fileDropActive ? '松开鼠标以创建附件任务' : '拖放或粘贴资料以新建附件任务'}
+                </p>
                 {orderedItems.length === 0 ? (
                   <div className="empty-list">
                     <span className="empty-rule" />
@@ -1175,7 +1221,10 @@ function App(): React.JSX.Element {
         <div
           className="modal-backdrop"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setDialog(null)
+            if (event.target === event.currentTarget) {
+              setPendingAttachmentFiles([])
+              setDialog(null)
+            }
           }}
         >
           {dialog.kind === 'group' && (
@@ -1299,7 +1348,7 @@ function App(): React.JSX.Element {
                   aria-label="任务名称"
                   required
                   maxLength={160}
-                  defaultValue={dialog.task?.title ?? ''}
+                  defaultValue={dialog.task?.title ?? dialog.initialTitle ?? ''}
                 />
               </label>
               <label>
@@ -1359,7 +1408,14 @@ function App(): React.JSX.Element {
                 </p>
               )}
               <div className="dialog-actions">
-                <button type="button" className="quiet-button" onClick={() => setDialog(null)}>
+                <button
+                  type="button"
+                  className="quiet-button"
+                  onClick={() => {
+                    setPendingAttachmentFiles([])
+                    setDialog(null)
+                  }}
+                >
                   取消
                 </button>
                 <button className="primary-button" type="submit">

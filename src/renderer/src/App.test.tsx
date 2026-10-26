@@ -251,6 +251,65 @@ describe('TaskHelper 主界面', () => {
     )
   })
 
+  it('从临时清单拖入文件时创建附件任务并导入原文件', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    api.settings.get = vi.fn(async () => ({
+      ok: true as const,
+      data: {
+        launchAtLogin: false,
+        lastSelectedGroupId: 'group-1',
+        attachmentRootDirectory: '/tmp/资料'
+      }
+    }))
+    const file = new File(['客户资料'], '客户资料.pdf', { type: 'application/pdf' })
+    render(<App />)
+    const temporaryList = await screen.findByRole('region', { name: '临时清单' })
+
+    fireEvent.drop(temporaryList, { dataTransfer: { files: [file] } })
+
+    const dialog = await screen.findByRole('dialog', { name: '新建附件任务' })
+    expect(within(dialog).getByLabelText('任务名称')).toHaveProperty('value', '客户资料.pdf')
+    await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-30T09:00')
+    await user.click(within(dialog).getByRole('button', { name: '保存任务' }))
+
+    await waitFor(() =>
+      expect(api.attachmentTasks.create).toHaveBeenCalledWith(
+        expect.objectContaining({ groupId: 'group-1', title: '客户资料.pdf' })
+      )
+    )
+    await waitFor(() =>
+      expect(api.files.addDroppedToTask).toHaveBeenCalledWith({
+        taskId: attachmentTask.id,
+        files: [file]
+      })
+    )
+  })
+
+  it('从临时清单粘贴文件时保留文件并要求填写任务截止时间', async () => {
+    const { api } = makeApi()
+    api.settings.get = vi.fn(async () => ({
+      ok: true as const,
+      data: {
+        launchAtLogin: false,
+        lastSelectedGroupId: 'group-1',
+        attachmentRootDirectory: '/tmp/资料'
+      }
+    }))
+    const file = new File(['需求'], '需求说明.md', { type: 'text/markdown' })
+    render(<App />)
+    const temporaryList = await screen.findByRole('region', { name: '临时清单' })
+    const pasteEvent = new Event('paste', { bubbles: true })
+    Object.defineProperty(pasteEvent, 'clipboardData', { value: { files: [file] } })
+    fireEvent(temporaryList, pasteEvent)
+
+    const dialog = await screen.findByRole('dialog', { name: '新建附件任务' })
+    expect(within(dialog).getByLabelText('任务名称')).toHaveProperty('value', '需求说明.md')
+    expect(within(dialog).getByLabelText('截止日期和时间')).toHaveProperty('required', true)
+    expect(api.attachmentTasks.create).not.toHaveBeenCalled()
+    expect(api.files.addDroppedToTask).not.toHaveBeenCalled()
+  })
+
   it('没有分组时引导创建，并在创建后打开空清单', async () => {
     const user = userEvent.setup()
     const createdGroup: Group = {
