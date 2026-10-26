@@ -2,7 +2,7 @@
 
 **当前里程碑：** macOS 临时清单 MVP
 **进度方式：** 按验收阶段推进，不预设日历工期
-**状态：** 设计与文档待审阅
+**状态：** 进行中（项目初始化）
 
 ## 状态说明
 
@@ -13,11 +13,11 @@
 
 ## P0：确认 MVP 基线
 
-- [待做] 审阅并批准 `docs/superpowers/specs/2026-10-27-taskhelper-mvp-design.md`。
-- [待做] 确认 `docs/requirements.md` 与 `DESIGN.md` 中的 macOS MVP 范围和后续功能边界。
-- [待做] 初始化 Electron、TypeScript、React、Vite 项目结构与开发/打包命令。
+- [已完成] 用户要求按待办持续开发；以 `docs/superpowers/specs/2026-10-27-taskhelper-mvp-design.md` 作为实现基线。
+- [已完成] 明确 `docs/requirements.md` 与 `DESIGN.md` 中的 macOS MVP 范围和后续功能边界。
+- [已完成] 初始化 Electron、TypeScript、React、Vite 项目结构与开发/打包命令。
 
-**验收：** 设计基线获批；项目可启动开发版本并通过基础类型检查与构建。
+**验收：** 项目开发版本可启动，类型检查与生产构建通过。
 
 ## P1：本机数据与类型化接口
 
