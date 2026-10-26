@@ -11,6 +11,7 @@ import type {
 import type { ReminderOpenTarget } from '../../shared/api'
 
 type View = 'list' | 'archive' | 'notifications' | 'settings'
+type ArchiveKind = 'temporary' | 'attachment'
 type Dialog =
   | { kind: 'group'; group?: Group }
   | { kind: 'item'; item?: TemporaryItem }
@@ -48,8 +49,10 @@ function App(): React.JSX.Element {
   const [taskAttachments, setTaskAttachments] = useState<Attachment[]>([])
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({})
   const [archives, setArchives] = useState<TemporaryItem[]>([])
+  const [attachmentArchives, setAttachmentArchives] = useState<AttachmentTask[]>([])
   const [notifications, setNotifications] = useState<ReminderNotification[]>([])
   const [archiveGroupId, setArchiveGroupId] = useState('')
+  const [archiveKind, setArchiveKind] = useState<ArchiveKind>('temporary')
   const [settings, setSettings] = useState<AppSettings>({
     launchAtLogin: false,
     lastSelectedGroupId: null,
@@ -163,6 +166,28 @@ function App(): React.JSX.Element {
     [api]
   )
 
+  const loadAttachmentArchives = useCallback(async () => {
+    const visibleGroups = archiveGroupId
+      ? groups.filter((group) => group.id === archiveGroupId)
+      : groups
+    const results = await Promise.all(
+      visibleGroups.map((group) =>
+        api.attachmentTasks.list({ groupId: group.id, includeArchived: true })
+      )
+    )
+    const failure = results.find((result) => !result.ok)
+    if (failure && !failure.ok) {
+      setError(failure.error.message)
+      return
+    }
+    setAttachmentArchives(
+      results
+        .flatMap((result) => (result.ok ? result.data : []))
+        .filter((task) => task.archivedAt !== null)
+        .sort((left, right) => right.archivedAt!.localeCompare(left.archivedAt!))
+    )
+  }, [api, archiveGroupId, groups])
+
   useEffect(() => {
     if (view === 'list' && selectedGroupId)
       void Promise.resolve().then(() => loadItems(selectedGroupId))
@@ -205,13 +230,15 @@ function App(): React.JSX.Element {
   }, [items, focusItemId])
 
   useEffect(() => {
-    if (view === 'archive') {
+    if (view === 'archive' && archiveKind === 'temporary') {
       const input = archiveGroupId ? { groupId: archiveGroupId } : undefined
       void api.archives.listTemporary(input).then((result) => {
         if (result.ok) setArchives(result.data)
         else setError(result.error.message)
       })
     }
+    if (view === 'archive' && archiveKind === 'attachment')
+      void Promise.resolve().then(loadAttachmentArchives)
     if (view === 'notifications') {
       void api.reminders.listNotifications().then((result) => {
         if (result.ok) setNotifications(result.data)
@@ -224,7 +251,7 @@ function App(): React.JSX.Element {
         else setError(result.error.message)
       })
     }
-  }, [view, api, archiveGroupId])
+  }, [view, api, archiveGroupId, archiveKind, loadAttachmentArchives])
 
   const orderedItems = useMemo(
     () => [...items].sort((a, b) => a.dueAt.localeCompare(b.dueAt)),
@@ -499,6 +526,16 @@ function App(): React.JSX.Element {
       return
     }
     setArchives((current) => current.filter((entry) => entry.id !== item.id))
+  }
+
+  async function restoreAttachmentTask(task: AttachmentTask): Promise<void> {
+    const result = await api.attachmentTasks.restore({ id: task.id })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setError('')
+    setAttachmentArchives((current) => current.filter((entry) => entry.id !== task.id))
   }
 
   async function setLaunchAtLogin(enabled: boolean): Promise<void> {
@@ -946,26 +983,73 @@ function App(): React.JSX.Element {
                 </select>
               </label>
             </header>
-            {archives.length === 0 ? (
+            <div className="archive-kind-switch" role="group" aria-label="归档类型">
+              <button
+                className={`quiet-button ${archiveKind === 'temporary' ? 'selected' : ''}`}
+                aria-pressed={archiveKind === 'temporary'}
+                onClick={() => setArchiveKind('temporary')}
+              >
+                临时清单
+              </button>
+              <button
+                className={`quiet-button ${archiveKind === 'attachment' ? 'selected' : ''}`}
+                aria-pressed={archiveKind === 'attachment'}
+                onClick={() => setArchiveKind('attachment')}
+              >
+                附件任务
+              </button>
+            </div>
+            {archiveKind === 'temporary' ? (
+              archives.length === 0 ? (
+                <div className="empty-list">
+                  <span className="empty-rule" />
+                  <p>还没有已完成的事项。</p>
+                </div>
+              ) : (
+                <ul className="item-list">
+                  {archives.map((item) => (
+                    <li className="item-row is-complete" key={item.id}>
+                      <span className="check-button checked" aria-hidden="true">
+                        ✓
+                      </span>
+                      <div className="item-copy">
+                        <div className="item-title">{item.title}</div>
+                        <div className="item-meta">
+                          {groups.find((group) => group.id === item.groupId)?.name ?? '已删除分组'}{' '}
+                          · 完成于 {displayDate(item.completedAt!)}
+                        </div>
+                      </div>
+                      <button className="quiet-button" onClick={() => void restoreItem(item)}>
+                        恢复
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : attachmentArchives.length === 0 ? (
               <div className="empty-list">
                 <span className="empty-rule" />
-                <p>还没有已完成的事项。</p>
+                <p>还没有已归档的附件任务。</p>
               </div>
             ) : (
               <ul className="item-list">
-                {archives.map((item) => (
-                  <li className="item-row is-complete" key={item.id}>
+                {attachmentArchives.map((task) => (
+                  <li className="item-row is-complete" key={task.id}>
                     <span className="check-button checked" aria-hidden="true">
                       ✓
                     </span>
                     <div className="item-copy">
-                      <div className="item-title">{item.title}</div>
+                      <div className="item-title">{task.title}</div>
                       <div className="item-meta">
-                        {groups.find((group) => group.id === item.groupId)?.name ?? '已删除分组'} ·
-                        完成于 {displayDate(item.completedAt!)}
+                        {groups.find((group) => group.id === task.groupId)?.name ?? '已删除分组'} ·
+                        归档于 {displayDate(task.archivedAt!)}
                       </div>
                     </div>
-                    <button className="quiet-button" onClick={() => void restoreItem(item)}>
+                    <button
+                      className="quiet-button"
+                      aria-label="恢复任务"
+                      onClick={() => void restoreAttachmentTask(task)}
+                    >
                       恢复
                     </button>
                   </li>

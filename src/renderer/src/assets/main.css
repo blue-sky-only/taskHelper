@@ -735,3 +735,14 @@ h1 {
   background: var(--surface);
   font: inherit;
 }
+.archive-kind-switch {
+  display: flex;
+  gap: 4px;
+  margin: 16px 0 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.archive-kind-switch button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}

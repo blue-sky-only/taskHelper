@@ -428,6 +428,36 @@ describe('TaskHelper 主界面', () => {
     expect(screen.queryByText('家庭归档')).toBeNull()
   })
 
+  it('附件任务归档按分组展示并可恢复', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask, group } = makeApi()
+    const archivedTask: AttachmentTask = {
+      ...attachmentTask,
+      completedAt: '2026-10-27T08:00:00.000Z',
+      archivedAt: '2026-10-27T09:00:00.000Z'
+    }
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [archivedTask] }))
+    api.attachmentTasks.restore = vi.fn(async () => ({
+      ok: true as const,
+      data: { ...archivedTask, completedAt: null, archivedAt: null }
+    }))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /归档/ }))
+    await user.click(screen.getByRole('button', { name: '附件任务' }))
+
+    expect(await screen.findByText('客户提案')).toBeTruthy()
+    expect(screen.getByText(new RegExp(`${group.name} · 归档于`))).toBeTruthy()
+    expect(api.attachmentTasks.list).toHaveBeenCalledWith({
+      groupId: group.id,
+      includeArchived: true
+    })
+    await user.click(screen.getByRole('button', { name: '恢复任务' }))
+    await waitFor(() =>
+      expect(api.attachmentTasks.restore).toHaveBeenCalledWith({ id: archivedTask.id })
+    )
+    expect(screen.queryByText('客户提案')).toBeNull()
+  })
+
   it('启动时优先回到上次打开的分组', async () => {
     const groupA = {
       id: 'group-1',
