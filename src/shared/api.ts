@@ -54,6 +54,15 @@ export interface AttachmentSubtask extends AttachmentSubtaskInput {
   updatedAt: string
 }
 
+export interface Attachment {
+  id: string
+  taskId: string
+  fileName: string
+  relativePath: string
+  mediaType: 'image' | 'file'
+  createdAt: string
+}
+
 export interface ReminderNotification {
   id: string
   itemId: string
@@ -66,6 +75,7 @@ export interface ReminderNotification {
 export interface AppSettings {
   launchAtLogin: boolean
   lastSelectedGroupId: string | null
+  attachmentRootDirectory: string | null
 }
 
 export interface ReminderOpenTarget {
@@ -105,6 +115,7 @@ export interface TaskHelperApi {
     get(): Promise<ApiResult<AppSettings>>
     setLaunchAtLogin(input: { enabled: boolean }): Promise<ApiResult<AppSettings>>
     setLastSelectedGroup(input: { groupId: string | null }): Promise<ApiResult<AppSettings>>
+    setAttachmentRootDirectory(input: { path: string | null }): Promise<ApiResult<AppSettings>>
   }
 }
 
@@ -151,7 +162,9 @@ export function createTaskHelperApi(
       setLaunchAtLogin: (input) =>
         invoke('settings:launch-at-login:set', input) as Promise<ApiResult<AppSettings>>,
       setLastSelectedGroup: (input) =>
-        invoke('settings:last-selected-group:set', input) as Promise<ApiResult<AppSettings>>
+        invoke('settings:last-selected-group:set', input) as Promise<ApiResult<AppSettings>>,
+      setAttachmentRootDirectory: (input) =>
+        invoke('settings:attachment-root:set', input) as Promise<ApiResult<AppSettings>>
     }
   }
 }

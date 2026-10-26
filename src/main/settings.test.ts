@@ -18,18 +18,18 @@ describe('应用设置', () => {
   it('首次读取时默认关闭登录启动', () => {
     expect(settings.get()).toEqual({
       ok: true,
-      data: { launchAtLogin: false, lastSelectedGroupId: null }
+      data: { launchAtLogin: false, lastSelectedGroupId: null, attachmentRootDirectory: null }
     })
   })
 
   it('保存登录启动选项并在再次读取时保留', () => {
     expect(settings.setLaunchAtLogin({ enabled: true })).toEqual({
       ok: true,
-      data: { launchAtLogin: true, lastSelectedGroupId: null }
+      data: { launchAtLogin: true, lastSelectedGroupId: null, attachmentRootDirectory: null }
     })
     expect(settings.get()).toEqual({
       ok: true,
-      data: { launchAtLogin: true, lastSelectedGroupId: null }
+      data: { launchAtLogin: true, lastSelectedGroupId: null, attachmentRootDirectory: null }
     })
   })
 
@@ -48,6 +48,24 @@ describe('应用设置', () => {
     expect(settings.setLastSelectedGroup({ groupId: 'missing' })).toMatchObject({
       ok: false,
       error: { code: 'NOT_FOUND' }
+    })
+  })
+
+  it('保存附件根目录并在后续读取中保留', () => {
+    expect(settings.setAttachmentRootDirectory({ path: '/tmp/任务资料' })).toMatchObject({
+      ok: true,
+      data: { attachmentRootDirectory: '/tmp/任务资料' }
+    })
+    expect(settings.get()).toMatchObject({
+      ok: true,
+      data: { attachmentRootDirectory: '/tmp/任务资料' }
+    })
+  })
+
+  it('拒绝无效的附件根目录路径', () => {
+    expect(settings.setAttachmentRootDirectory({ path: 'relative/folder' })).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION' }
     })
   })
 })

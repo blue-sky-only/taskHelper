@@ -56,15 +56,15 @@ function makeApi(overrides: Record<string, unknown> = {}): {
     settings: {
       get: vi.fn(async () => ({
         ok: true,
-        data: { launchAtLogin: false, lastSelectedGroupId: null }
+        data: { launchAtLogin: false, lastSelectedGroupId: null, attachmentRootDirectory: null }
       })),
       setLaunchAtLogin: vi.fn(async () => ({
         ok: true,
-        data: { launchAtLogin: true, lastSelectedGroupId: null }
+        data: { launchAtLogin: true, lastSelectedGroupId: null, attachmentRootDirectory: null }
       })),
       setLastSelectedGroup: vi.fn(async () => ({
         ok: true,
-        data: { launchAtLogin: false, lastSelectedGroupId: null }
+        data: { launchAtLogin: false, lastSelectedGroupId: null, attachmentRootDirectory: null }
       }))
     },
     ...overrides
@@ -322,7 +322,11 @@ describe('TaskHelper 主界面', () => {
       settings: {
         get: vi.fn(async () => ({
           ok: true as const,
-          data: { launchAtLogin: false, lastSelectedGroupId: 'group-2' }
+          data: {
+            launchAtLogin: false,
+            lastSelectedGroupId: 'group-2',
+            attachmentRootDirectory: null
+          }
         }))
       }
     })

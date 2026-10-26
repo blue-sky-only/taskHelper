@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { isAbsolute } from 'node:path'
 import type { AppSettings } from '../shared/api'
 import type { ErrorCode, Result } from './groups'
 
@@ -6,6 +7,7 @@ export interface SettingsService {
   get(): Result<AppSettings>
   setLaunchAtLogin(input: { enabled: boolean }): Result<AppSettings>
   setLastSelectedGroup(input: { groupId: string | null }): Result<AppSettings>
+  setAttachmentRootDirectory(input: { path: string | null }): Result<AppSettings>
 }
 
 function failure<T>(code: ErrorCode, message: string): Result<T> {
@@ -21,6 +23,9 @@ export function createSettingsService(database: Database.Database): SettingsServ
       const selectedGroup = database
         .prepare("SELECT value FROM settings WHERE key = 'lastSelectedGroupId'")
         .get() as { value: string } | undefined
+      const attachmentRoot = database
+        .prepare("SELECT value FROM settings WHERE key = 'attachmentRootDirectory'")
+        .get() as { value: string } | undefined
       const groupExists = selectedGroup
         ? database.prepare('SELECT 1 FROM groups WHERE id = ?').get(selectedGroup.value)
         : false
@@ -28,7 +33,9 @@ export function createSettingsService(database: Database.Database): SettingsServ
         ok: true,
         data: {
           launchAtLogin: row?.value === 'true',
-          lastSelectedGroupId: groupExists ? (selectedGroup?.value ?? null) : null
+          lastSelectedGroupId: groupExists ? (selectedGroup?.value ?? null) : null,
+          attachmentRootDirectory:
+            attachmentRoot && isAbsolute(attachmentRoot.value) ? attachmentRoot.value : null
         }
       }
     },
@@ -68,6 +75,26 @@ export function createSettingsService(database: Database.Database): SettingsServ
         `
           )
           .run(input.groupId)
+      }
+      return this.get()
+    },
+
+    setAttachmentRootDirectory(input): Result<AppSettings> {
+      if (
+        input?.path !== null &&
+        (typeof input?.path !== 'string' || !input.path.trim() || !isAbsolute(input.path))
+      ) {
+        return failure('VALIDATION', '请选择有效的附件根目录。')
+      }
+      if (input.path === null) {
+        database.prepare("DELETE FROM settings WHERE key = 'attachmentRootDirectory'").run()
+      } else {
+        database
+          .prepare(
+            `INSERT INTO settings (key, value) VALUES ('attachmentRootDirectory', ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+          )
+          .run(input.path)
       }
       return this.get()
     }

@@ -87,4 +87,7 @@ export function registerTaskHelperIpcHandlers(
   ipcMain.handle('settings:last-selected-group:set', (_event, input) =>
     settings.setLastSelectedGroup((input ?? {}) as { groupId: string | null })
   )
+  ipcMain.handle('settings:attachment-root:set', (_event, input) =>
+    settings.setAttachmentRootDirectory((input ?? {}) as { path: string | null })
+  )
 }

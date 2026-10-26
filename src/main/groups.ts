@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
 
 export type ErrorCode =
-  'VALIDATION' | 'NOT_FOUND' | 'GROUP_NOT_EMPTY' | 'NOT_READY' | 'CONFLICT' | 'INTERNAL'
+  | 'VALIDATION'
+  | 'NOT_FOUND'
+  | 'GROUP_NOT_EMPTY'
+  | 'NOT_READY'
+  | 'ROOT_NOT_SET'
+  | 'CONFLICT'
+  | 'INTERNAL'
 
 export type Result<T> =
   { ok: true; data: T } | { ok: false; error: { code: ErrorCode; message: string } }

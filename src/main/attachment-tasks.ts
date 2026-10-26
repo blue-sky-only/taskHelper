@@ -17,7 +17,7 @@ export interface AttachmentTaskInput {
 export interface AttachmentTaskService {
   list(input: { groupId: string; includeArchived?: boolean }): Result<AttachmentTask[]>
   get(input: { id: string }): Result<AttachmentTask>
-  create(input: AttachmentTaskInput): Result<AttachmentTask>
+  create(input: AttachmentTaskInput & { id?: string }): Result<AttachmentTask>
   update(
     input: Omit<AttachmentTaskInput, 'groupId' | 'folderPath'> & { id: string }
   ): Result<AttachmentTask>
@@ -136,13 +136,18 @@ export function createAttachmentTaskService(database: Database.Database): Attach
       const values = validate(input)
       if (!values || typeof input?.groupId !== 'string' || !input.groupId.trim())
         return failure('VALIDATION', '请填写任务名称、有效截止时间和任务文件夹。')
+      if (
+        input.id !== undefined &&
+        (typeof input.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(input.id))
+      )
+        return failure('VALIDATION', '附件任务编号无效。')
       if (typeof input.folderPath !== 'string' || !isAbsolute(input.folderPath))
         return failure('VALIDATION', '任务文件夹路径无效。')
       if (!database.prepare('SELECT 1 FROM groups WHERE id = ?').get(input.groupId))
         return failure('NOT_FOUND', '找不到这个分组。')
       const timestamp = new Date().toISOString()
       const task: AttachmentTask = {
-        id: randomUUID(),
+        id: input.id ?? randomUUID(),
         groupId: input.groupId,
         ...values,
         completedAt: null,

@@ -35,7 +35,8 @@ function App(): React.JSX.Element {
   const [archiveGroupId, setArchiveGroupId] = useState('')
   const [settings, setSettings] = useState<AppSettings>({
     launchAtLogin: false,
-    lastSelectedGroupId: null
+    lastSelectedGroupId: null,
+    attachmentRootDirectory: null
   })
   const [view, setView] = useState<View>('list')
   const [dialog, setDialog] = useState<Dialog>(null)

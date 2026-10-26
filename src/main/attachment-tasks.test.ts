@@ -31,6 +31,7 @@ describe('附件任务与一层子任务', () => {
     const { database, groupId, folderPath } = fixture()
     const tasks = createAttachmentTaskService(database)
     const created = tasks.create({
+      id: 'task-fixed',
       groupId,
       title: '新版包装提案',
       introduction: '准备提案资料',
@@ -43,6 +44,7 @@ describe('附件任务与一层子任务', () => {
     expect(created).toMatchObject({
       ok: true,
       data: {
+        id: 'task-fixed',
         groupId,
         title: '新版包装提案',
         introduction: '准备提案资料',
