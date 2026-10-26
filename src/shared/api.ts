@@ -63,6 +63,12 @@ export interface Attachment {
   createdAt: string
 }
 
+export interface FileImportResult {
+  canceled: boolean
+  added: Attachment[]
+  failed: Array<{ path: string; message: string }>
+}
+
 export interface ReminderNotification {
   id: string
   itemId: string
@@ -125,6 +131,13 @@ export interface TaskHelperApi {
     setCompleted(input: { id: string; completed: boolean }): Promise<ApiResult<AttachmentSubtask>>
     delete(input: { id: string }): Promise<ApiResult<void>>
   }
+  files: {
+    chooseRootDirectory(): Promise<ApiResult<AppSettings>>
+    chooseAndAddToTask(input: { taskId: string }): Promise<ApiResult<FileImportResult>>
+    list(input: { taskId: string }): Promise<ApiResult<Attachment[]>>
+    open(input: { id: string }): Promise<ApiResult<void>>
+    openTaskFolder(input: { taskId: string }): Promise<ApiResult<void>>
+  }
   archives: {
     listTemporary(input?: { groupId?: string }): Promise<ApiResult<TemporaryItem[]>>
     restoreTemporary(input: { id: string }): Promise<ApiResult<TemporaryItem>>
@@ -138,7 +151,6 @@ export interface TaskHelperApi {
     get(): Promise<ApiResult<AppSettings>>
     setLaunchAtLogin(input: { enabled: boolean }): Promise<ApiResult<AppSettings>>
     setLastSelectedGroup(input: { groupId: string | null }): Promise<ApiResult<AppSettings>>
-    setAttachmentRootDirectory(input: { path: string | null }): Promise<ApiResult<AppSettings>>
   }
 }
 
@@ -191,6 +203,15 @@ export function createTaskHelperApi(
         invoke('subtasks:set-completed', input) as Promise<ApiResult<AttachmentSubtask>>,
       delete: (input) => invoke('subtasks:delete', input) as Promise<ApiResult<void>>
     },
+    files: {
+      chooseRootDirectory: () =>
+        invoke('files:choose-root-directory') as Promise<ApiResult<AppSettings>>,
+      chooseAndAddToTask: (input) =>
+        invoke('files:choose-and-add-to-task', input) as Promise<ApiResult<FileImportResult>>,
+      list: (input) => invoke('files:list', input) as Promise<ApiResult<Attachment[]>>,
+      open: (input) => invoke('files:open', input) as Promise<ApiResult<void>>,
+      openTaskFolder: (input) => invoke('files:open-task-folder', input) as Promise<ApiResult<void>>
+    },
     archives: {
       listTemporary: (input) =>
         invoke('archives:temporary:list', input) as Promise<ApiResult<TemporaryItem[]>>,
@@ -208,9 +229,7 @@ export function createTaskHelperApi(
       setLaunchAtLogin: (input) =>
         invoke('settings:launch-at-login:set', input) as Promise<ApiResult<AppSettings>>,
       setLastSelectedGroup: (input) =>
-        invoke('settings:last-selected-group:set', input) as Promise<ApiResult<AppSettings>>,
-      setAttachmentRootDirectory: (input) =>
-        invoke('settings:attachment-root:set', input) as Promise<ApiResult<AppSettings>>
+        invoke('settings:last-selected-group:set', input) as Promise<ApiResult<AppSettings>>
     }
   }
 }

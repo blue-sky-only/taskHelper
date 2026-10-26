@@ -7,7 +7,6 @@ export interface SettingsService {
   get(): Result<AppSettings>
   setLaunchAtLogin(input: { enabled: boolean }): Result<AppSettings>
   setLastSelectedGroup(input: { groupId: string | null }): Result<AppSettings>
-  setAttachmentRootDirectory(input: { path: string | null }): Result<AppSettings>
 }
 
 function failure<T>(code: ErrorCode, message: string): Result<T> {
@@ -75,26 +74,6 @@ export function createSettingsService(database: Database.Database): SettingsServ
         `
           )
           .run(input.groupId)
-      }
-      return this.get()
-    },
-
-    setAttachmentRootDirectory(input): Result<AppSettings> {
-      if (
-        input?.path !== null &&
-        (typeof input?.path !== 'string' || !input.path.trim() || !isAbsolute(input.path))
-      ) {
-        return failure('VALIDATION', '请选择有效的附件根目录。')
-      }
-      if (input.path === null) {
-        database.prepare("DELETE FROM settings WHERE key = 'attachmentRootDirectory'").run()
-      } else {
-        database
-          .prepare(
-            `INSERT INTO settings (key, value) VALUES ('attachmentRootDirectory', ?)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value`
-          )
-          .run(input.path)
       }
       return this.get()
     }

@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, Notification } from 'electron'
+import { app, shell, BrowserWindow, dialog, ipcMain, Notification } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -81,6 +81,28 @@ app.whenReady().then(() => {
   })
   registerTaskHelperIpcHandlers(ipcMain, database, {
     reminderScheduler,
+    attachmentFiles: {
+      chooseRootDirectory: async () => {
+        const options: Electron.OpenDialogOptions = {
+          properties: ['openDirectory', 'createDirectory']
+        }
+        const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
+        const result = parent
+          ? await dialog.showOpenDialog(parent, options)
+          : await dialog.showOpenDialog(options)
+        return result.canceled ? null : (result.filePaths[0] ?? null)
+      },
+      chooseFiles: async () => {
+        const options: Electron.OpenDialogOptions = { properties: ['openFile', 'multiSelections'] }
+        const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
+        const result = parent
+          ? await dialog.showOpenDialog(parent, options)
+          : await dialog.showOpenDialog(options)
+        return result.canceled ? null : result.filePaths
+      },
+      openPath: (path) => shell.openPath(path),
+      showItemInFolder: (path) => shell.showItemInFolder(path)
+    },
     launchAtLogin: {
       get: () => app.getLoginItemSettings().openAtLogin,
       set: (enabled) => {

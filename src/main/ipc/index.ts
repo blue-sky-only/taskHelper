@@ -2,6 +2,7 @@ import type { IpcMain } from 'electron'
 import type Database from 'better-sqlite3'
 import { createArchiveService } from '../archives'
 import { createAttachmentWorkflow } from '../attachment-workflow'
+import { createAttachmentStorageService } from '../attachment-storage'
 import { createGroupService } from '../groups'
 import { createReminderService, type ReminderScheduler } from '../reminders'
 import { createSettingsService } from '../settings'
@@ -13,6 +14,12 @@ type IpcRegistry = Pick<IpcMain, 'handle'>
 export interface IpcIntegrations {
   reminderScheduler?: ReminderScheduler
   launchAtLogin?: { get(): boolean; set(enabled: boolean): boolean }
+  attachmentFiles?: {
+    chooseRootDirectory(): Promise<string | null>
+    chooseFiles(): Promise<string[] | null>
+    openPath(path: string): Promise<string>
+    showItemInFolder(path: string): void
+  }
 }
 
 export function registerTaskHelperIpcHandlers(
@@ -25,7 +32,8 @@ export function registerTaskHelperIpcHandlers(
   const archives = createArchiveService(database)
   const reminders = createReminderService(database)
   const settings = createSettingsService(database)
-  const attachmentWorkflow = createAttachmentWorkflow(database)
+  const attachmentStorage = createAttachmentStorageService(database)
+  const attachmentWorkflow = createAttachmentWorkflow(database, attachmentStorage)
 
   ipcMain.handle('temporary-items:list', (_event, input) =>
     items.list((input ?? {}) as { groupId: string })
@@ -90,6 +98,67 @@ export function registerTaskHelperIpcHandlers(
   ipcMain.handle('subtasks:delete', (_event, input) =>
     attachmentWorkflow.subtasks.delete((input ?? {}) as { id: string })
   )
+  ipcMain.handle('files:choose-root-directory', async () => {
+    if (!integrations.attachmentFiles) {
+      return { ok: false, error: { code: 'INTERNAL', message: '当前无法打开文件夹选择窗口。' } }
+    }
+    try {
+      const selectedPath = await integrations.attachmentFiles.chooseRootDirectory()
+      if (selectedPath === null) return settings.get()
+      const result = await attachmentStorage.setRootDirectory({ path: selectedPath })
+      return result.ok ? settings.get() : result
+    } catch {
+      return { ok: false, error: { code: 'INTERNAL', message: '无法设置附件资料目录。' } }
+    }
+  })
+  ipcMain.handle('files:choose-and-add-to-task', async (_event, input) => {
+    if (!integrations.attachmentFiles) {
+      return { ok: false, error: { code: 'INTERNAL', message: '当前无法打开文件选择窗口。' } }
+    }
+    const taskId = input?.taskId
+    if (typeof taskId !== 'string' || !taskId.trim()) {
+      return { ok: false, error: { code: 'VALIDATION', message: '请选择一个附件任务。' } }
+    }
+    try {
+      const paths = await integrations.attachmentFiles.chooseFiles()
+      if (paths === null) return { ok: true, data: { canceled: true, added: [], failed: [] } }
+      const result = await attachmentStorage.addFilesToTask({ taskId, paths })
+      return result.ok ? { ok: true, data: { ...result.data, canceled: false } } : result
+    } catch {
+      return { ok: false, error: { code: 'INTERNAL', message: '无法添加所选资料。' } }
+    }
+  })
+  ipcMain.handle('files:list', (_event, input) =>
+    attachmentStorage.list((input ?? {}) as { taskId: string })
+  )
+  ipcMain.handle('files:open', async (_event, input) => {
+    if (!integrations.attachmentFiles) {
+      return { ok: false, error: { code: 'INTERNAL', message: '当前无法打开系统文件。' } }
+    }
+    const attachment = attachmentStorage.get((input ?? {}) as { id: string })
+    if (!attachment.ok) return attachment
+    try {
+      const error = await integrations.attachmentFiles.openPath(attachment.data.absolutePath)
+      return error
+        ? { ok: false, error: { code: 'INTERNAL', message: `无法打开资料：${error}` } }
+        : { ok: true, data: undefined }
+    } catch {
+      return { ok: false, error: { code: 'INTERNAL', message: '无法打开系统文件。' } }
+    }
+  })
+  ipcMain.handle('files:open-task-folder', async (_event, input) => {
+    if (!integrations.attachmentFiles) {
+      return { ok: false, error: { code: 'INTERNAL', message: '当前无法打开任务文件夹。' } }
+    }
+    const task = attachmentWorkflow.get({ id: input?.taskId })
+    if (!task.ok) return task
+    try {
+      integrations.attachmentFiles.showItemInFolder(task.data.folderPath)
+      return { ok: true, data: undefined }
+    } catch {
+      return { ok: false, error: { code: 'INTERNAL', message: '无法打开任务文件夹。' } }
+    }
+  })
   ipcMain.handle('archives:temporary:list', (_event, input) =>
     archives.listTemporary(input as { groupId?: string } | undefined)
   )
@@ -128,8 +197,5 @@ export function registerTaskHelperIpcHandlers(
   })
   ipcMain.handle('settings:last-selected-group:set', (_event, input) =>
     settings.setLastSelectedGroup((input ?? {}) as { groupId: string | null })
-  )
-  ipcMain.handle('settings:attachment-root:set', (_event, input) =>
-    settings.setAttachmentRootDirectory((input ?? {}) as { path: string | null })
   )
 }

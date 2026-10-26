@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3'
 import type { IpcMain } from 'electron'
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -107,7 +107,17 @@ describe('TaskHelper preload 与主进程业务接口', () => {
         handlers.set(channel, handler)
       }
     } as unknown as Pick<IpcMain, 'handle'>
-    registerTaskHelperIpcHandlers(ipcMain, database)
+    temporaryDirectory = mkdtempSync(join(tmpdir(), 'taskhelper-ipc-'))
+    const rootPath = join(temporaryDirectory, '附件')
+    mkdirSync(rootPath)
+    registerTaskHelperIpcHandlers(ipcMain, database, {
+      attachmentFiles: {
+        chooseRootDirectory: async () => rootPath,
+        chooseFiles: async () => [],
+        openPath: async () => '',
+        showItemInFolder: () => undefined
+      }
+    })
     const api = createTaskHelperApi(async (channel, ...args) => {
       const handler = handlers.get(channel)
       if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
@@ -115,10 +125,7 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     })
     const group = await api.groups.create({ name: '客户项目' })
     if (!group.ok) throw new Error('分组应创建成功')
-    temporaryDirectory = mkdtempSync(join(tmpdir(), 'taskhelper-ipc-'))
-    const rootPath = join(temporaryDirectory, '附件')
-    mkdirSync(rootPath)
-    expect(await api.settings.setAttachmentRootDirectory({ path: rootPath })).toMatchObject({
+    expect(await api.files.chooseRootDirectory()).toMatchObject({
       ok: true,
       data: { attachmentRootDirectory: rootPath }
     })
@@ -166,5 +173,71 @@ describe('TaskHelper preload 与主进程业务接口', () => {
       ok: true,
       data: { completedAt: null, archivedAt: null, folderPath: task.data.folderPath }
     })
+  })
+
+  it('通过系统文件接口选择资料目录、复制资料并打开文件及任务文件夹', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
+    } as unknown as Pick<IpcMain, 'handle'>
+    temporaryDirectory = mkdtempSync(join(tmpdir(), 'taskhelper-files-ipc-'))
+    const rootPath = join(temporaryDirectory, '资料')
+    mkdirSync(rootPath)
+    const sourcePath = join(temporaryDirectory, '客户要求.txt')
+    writeFileSync(sourcePath, '原始内容')
+    const openedPaths: string[] = []
+    const revealedPaths: string[] = []
+    registerTaskHelperIpcHandlers(ipcMain, database, {
+      attachmentFiles: {
+        chooseRootDirectory: async () => rootPath,
+        chooseFiles: async () => [sourcePath],
+        openPath: async (path) => {
+          openedPaths.push(path)
+          return ''
+        },
+        showItemInFolder: (path) => revealedPaths.push(path)
+      }
+    })
+    const api = createTaskHelperApi(async (channel, ...args) => {
+      const handler = handlers.get(channel)
+      if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
+      return handler({}, ...args)
+    })
+    const group = await api.groups.create({ name: '工作' })
+    if (!group.ok) throw new Error('分组应创建成功')
+    expect(await api.files.chooseRootDirectory()).toMatchObject({
+      ok: true,
+      data: { attachmentRootDirectory: rootPath }
+    })
+    const task = await api.attachmentTasks.create({
+      groupId: group.data.id,
+      title: '需求资料',
+      introduction: '',
+      content: '',
+      dueAt: '2026-11-03T10:00:00.000Z',
+      reminderAt: null
+    })
+    if (!task.ok) throw new Error('任务应创建成功')
+    const imported = await api.files.chooseAndAddToTask({ taskId: task.data.id })
+    expect(imported).toMatchObject({
+      ok: true,
+      data: { canceled: false, added: [{ fileName: '客户要求.txt' }], failed: [] }
+    })
+    const attachments = await api.files.list({ taskId: task.data.id })
+    expect(attachments).toMatchObject({ ok: true, data: [{ fileName: '客户要求.txt' }] })
+    if (!attachments.ok) throw new Error('任务资料列表应读取成功')
+    expect(await api.files.open({ id: attachments.data[0].id })).toEqual({
+      ok: true,
+      data: undefined
+    })
+    expect(await api.files.openTaskFolder({ taskId: task.data.id })).toEqual({
+      ok: true,
+      data: undefined
+    })
+    expect(openedPaths).toHaveLength(1)
+    expect(openedPaths[0]).toContain('客户要求.txt')
+    expect(revealedPaths).toEqual([task.data.folderPath])
   })
 })
