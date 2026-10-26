@@ -3,9 +3,10 @@ import type Database from 'better-sqlite3'
 import { createArchiveService } from '../archives'
 import { createAttachmentWorkflow } from '../attachment-workflow'
 import { createAttachmentStorageService } from '../attachment-storage'
-import { createGroupService } from '../groups'
+import { createGroupService, type Result } from '../groups'
 import { createReminderService, type ReminderScheduler } from '../reminders'
 import { createSettingsService } from '../settings'
+import { createTaskMarkdownService } from '../task-markdown'
 import { createTemporaryItemService } from '../temporary-items'
 import { registerGroupIpcHandlers } from './groups'
 
@@ -34,6 +35,23 @@ export function registerTaskHelperIpcHandlers(
   const settings = createSettingsService(database)
   const attachmentStorage = createAttachmentStorageService(database)
   const attachmentWorkflow = createAttachmentWorkflow(database, attachmentStorage)
+  const taskMarkdown = createTaskMarkdownService(database)
+
+  async function syncTaskMarkdown<T>(result: Result<T>, taskId: string): Promise<Result<T>> {
+    if (!result.ok) return result
+    const generated = await taskMarkdown.write({ taskId })
+    if (!generated.ok) {
+      console.error(`附件任务 ${taskId} 已保存，但任务说明文件更新失败：${generated.error.message}`)
+      return {
+        ok: false,
+        error: {
+          code: generated.error.code,
+          message: `任务数据已保存，但任务说明文件更新失败：${generated.error.message}`
+        }
+      }
+    }
+    return result
+  }
 
   ipcMain.handle('temporary-items:list', (_event, input) =>
     items.list((input ?? {}) as { groupId: string })
@@ -69,60 +87,67 @@ export function registerTaskHelperIpcHandlers(
       (input ?? {}) as Parameters<typeof attachmentWorkflow.create>[0]
     )
     if (result.ok) integrations.reminderScheduler?.refresh()
-    return result
+    return result.ok ? syncTaskMarkdown(result, result.data.id) : result
   })
-  ipcMain.handle('attachment-tasks:update', (_event, input) => {
+  ipcMain.handle('attachment-tasks:update', async (_event, input) => {
     const result = attachmentWorkflow.update(
       (input ?? {}) as Parameters<typeof attachmentWorkflow.update>[0]
     )
     if (result.ok) integrations.reminderScheduler?.refresh()
-    return result
+    return result.ok ? syncTaskMarkdown(result, result.data.id) : result
   })
-  ipcMain.handle('attachment-tasks:set-completed', (_event, input) => {
+  ipcMain.handle('attachment-tasks:set-completed', async (_event, input) => {
     const result = attachmentWorkflow.setCompleted(
       (input ?? {}) as { id: string; completed: boolean }
     )
     if (result.ok) integrations.reminderScheduler?.refresh()
-    return result
+    return result.ok ? syncTaskMarkdown(result, result.data.id) : result
   })
-  ipcMain.handle('attachment-tasks:archive', (_event, input) => {
+  ipcMain.handle('attachment-tasks:archive', async (_event, input) => {
     const result = attachmentWorkflow.archive((input ?? {}) as { id: string })
     if (result.ok) integrations.reminderScheduler?.refresh()
-    return result
+    return result.ok ? syncTaskMarkdown(result, result.data.id) : result
   })
-  ipcMain.handle('attachment-tasks:restore', (_event, input) => {
+  ipcMain.handle('attachment-tasks:restore', async (_event, input) => {
     const result = attachmentWorkflow.restore((input ?? {}) as { id: string })
     if (result.ok) integrations.reminderScheduler?.refresh()
-    return result
+    return result.ok ? syncTaskMarkdown(result, result.data.id) : result
   })
   ipcMain.handle('subtasks:list', (_event, input) =>
     attachmentWorkflow.subtasks.list((input ?? {}) as { taskId: string })
   )
-  ipcMain.handle('subtasks:create', (_event, input) => {
+  ipcMain.handle('subtasks:create', async (_event, input) => {
     const result = attachmentWorkflow.subtasks.create(
       (input ?? {}) as Parameters<typeof attachmentWorkflow.subtasks.create>[0]
     )
     if (result.ok) integrations.reminderScheduler?.refresh()
-    return result
+    return result.ok ? syncTaskMarkdown(result, result.data.taskId) : result
   })
-  ipcMain.handle('subtasks:update', (_event, input) => {
+  ipcMain.handle('subtasks:update', async (_event, input) => {
     const result = attachmentWorkflow.subtasks.update(
       (input ?? {}) as Parameters<typeof attachmentWorkflow.subtasks.update>[0]
     )
     if (result.ok) integrations.reminderScheduler?.refresh()
-    return result
+    return result.ok ? syncTaskMarkdown(result, result.data.taskId) : result
   })
-  ipcMain.handle('subtasks:set-completed', (_event, input) => {
+  ipcMain.handle('subtasks:set-completed', async (_event, input) => {
     const result = attachmentWorkflow.subtasks.setCompleted(
       (input ?? {}) as { id: string; completed: boolean }
     )
     if (result.ok) integrations.reminderScheduler?.refresh()
-    return result
+    return result.ok ? syncTaskMarkdown(result, result.data.taskId) : result
   })
-  ipcMain.handle('subtasks:delete', (_event, input) => {
+  ipcMain.handle('subtasks:delete', async (_event, input) => {
+    const subtaskId = input?.id
+    const parent =
+      typeof subtaskId === 'string'
+        ? (database
+            .prepare('SELECT task_id FROM attachment_subtasks WHERE id = ?')
+            .get(subtaskId) as { task_id: string } | undefined)
+        : undefined
     const result = attachmentWorkflow.subtasks.delete((input ?? {}) as { id: string })
     if (result.ok) integrations.reminderScheduler?.refresh()
-    return result
+    return result.ok && parent ? syncTaskMarkdown(result, parent.task_id) : result
   })
   ipcMain.handle('files:choose-root-directory', async () => {
     if (!integrations.attachmentFiles) {
@@ -149,7 +174,9 @@ export function registerTaskHelperIpcHandlers(
       const paths = await integrations.attachmentFiles.chooseFiles()
       if (paths === null) return { ok: true, data: { canceled: true, added: [], failed: [] } }
       const result = await attachmentStorage.addFilesToTask({ taskId, paths })
-      return result.ok ? { ok: true, data: { ...result.data, canceled: false } } : result
+      if (!result.ok) return result
+      const response = { ok: true as const, data: { ...result.data, canceled: false } }
+      return result.data.added.length > 0 ? syncTaskMarkdown(response, taskId) : response
     } catch {
       return { ok: false, error: { code: 'INTERNAL', message: '无法添加所选资料。' } }
     }

@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3'
 import type { IpcMain } from 'electron'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -147,6 +147,8 @@ describe('TaskHelper preload 与主进程业务接口', () => {
       }
     })
     if (!task.ok) throw new Error('附件任务应创建成功')
+    const markdownPath = join(task.data.folderPath, '任务说明.md')
+    expect(readFileSync(markdownPath, 'utf8')).toContain('# 客户提案')
     const subtask = await api.subtasks.create({
       taskId: task.data.id,
       title: '整理参考资料',
@@ -155,6 +157,7 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     })
     expect(subtask).toMatchObject({ ok: true, data: { taskId: task.data.id } })
     if (!subtask.ok) throw new Error('子任务应创建成功')
+    expect(readFileSync(markdownPath, 'utf8')).toContain('整理参考资料')
     expect(await api.attachmentTasks.archive({ id: task.data.id })).toMatchObject({
       ok: false,
       error: { code: 'NOT_READY' }
@@ -225,6 +228,9 @@ describe('TaskHelper preload 与主进程业务接口', () => {
       ok: true,
       data: { canceled: false, added: [{ fileName: '客户要求.jpg' }], failed: [] }
     })
+    expect(readFileSync(join(task.data.folderPath, '任务说明.md'), 'utf8')).toContain(
+      '[客户要求.jpg](files/客户要求.jpg)'
+    )
     const attachments = await api.files.list({ taskId: task.data.id })
     expect(attachments).toMatchObject({ ok: true, data: [{ fileName: '客户要求.jpg' }] })
     if (!attachments.ok) throw new Error('任务资料列表应读取成功')
