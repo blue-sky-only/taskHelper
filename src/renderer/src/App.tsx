@@ -6,6 +6,7 @@ import type {
   AttachmentTask,
   Group,
   ReminderNotification,
+  Tag,
   TemporaryItem
 } from '../../shared/api'
 import type { ReminderOpenTarget } from '../../shared/api'
@@ -22,6 +23,16 @@ type Dialog =
   | { kind: 'delete-item'; item: TemporaryItem }
   | { kind: 'delete-group'; group: Group }
   | null
+
+const tagColorOptions = [
+  { name: '海松绿', color: '#368A82' },
+  { name: '珊瑚红', color: '#C64C4C' },
+  { name: '琥珀橙', color: '#A85F18' },
+  { name: '靛蓝', color: '#5864B3' },
+  { name: '葡萄紫', color: '#76549A' },
+  { name: '湖水蓝', color: '#2E7293' },
+  { name: '森林绿', color: '#4E7D4A' }
+]
 
 function localDateTime(value: string): string {
   const date = new Date(value)
@@ -44,6 +55,15 @@ function App(): React.JSX.Element {
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null)
   const [items, setItems] = useState<TemporaryItem[]>([])
   const [attachmentTasks, setAttachmentTasks] = useState<AttachmentTask[]>([])
+  const [availableTags, setAvailableTags] = useState<Tag[]>([])
+  const [attachmentTaskTags, setAttachmentTaskTags] = useState<Record<string, Tag[]>>({})
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([])
+  const [tagManagerOpen, setTagManagerOpen] = useState(false)
+  const [newTagName, setNewTagName] = useState('')
+  const [newTagColor, setNewTagColor] = useState('#368A82')
+  const [editingTag, setEditingTag] = useState<Tag | null>(null)
+  const [editingTagName, setEditingTagName] = useState('')
+  const [tagToDelete, setTagToDelete] = useState<Tag | null>(null)
   const [selectedAttachmentTaskId, setSelectedAttachmentTaskId] = useState<string | null>(null)
   const [subtasks, setSubtasks] = useState<AttachmentSubtask[]>([])
   const [taskAttachments, setTaskAttachments] = useState<Attachment[]>([])
@@ -138,17 +158,40 @@ function App(): React.JSX.Element {
   const loadAttachmentTasks = useCallback(
     async (groupId: string) => {
       const result = await api.attachmentTasks.list({ groupId })
-      if (result.ok) setAttachmentTasks(result.data)
-      else setError(result.error.message)
+      if (!result.ok) {
+        setError(result.error.message)
+        return
+      }
+      setAttachmentTasks(result.data)
+      const tagResults = await Promise.all(
+        result.data.map((task) => api.tags.listForTask({ taskId: task.id }))
+      )
+      setAttachmentTaskTags((current) => ({
+        ...current,
+        ...Object.fromEntries(
+          result.data.flatMap((task, index) => {
+            const tags = tagResults[index]
+            return tags?.ok ? [[task.id, tags.data]] : []
+          })
+        )
+      }))
     },
     [api]
   )
 
+  useEffect(() => {
+    void api.tags.list().then((result) => {
+      if (result.ok) setAvailableTags(result.data)
+      else setError(result.error.message)
+    })
+  }, [api])
+
   const loadAttachmentDetails = useCallback(
     async (taskId: string) => {
-      const [subtaskResult, fileResult] = await Promise.all([
+      const [subtaskResult, fileResult, tagResult] = await Promise.all([
         api.subtasks.list({ taskId }),
-        api.files.list({ taskId })
+        api.files.list({ taskId }),
+        api.tags.listForTask({ taskId })
       ])
       if (subtaskResult.ok) setSubtasks(subtaskResult.data)
       else setError(subtaskResult.error.message)
@@ -164,6 +207,9 @@ function App(): React.JSX.Element {
         )
         setImagePreviews(Object.fromEntries(previews.filter((entry) => entry !== null)))
       } else setError(fileResult.error.message)
+      if (tagResult.ok)
+        setAttachmentTaskTags((current) => ({ ...current, [taskId]: tagResult.data }))
+      else setError(tagResult.error.message)
     },
     [api]
   )
@@ -342,9 +388,94 @@ function App(): React.JSX.Element {
         return
       }
     }
+    const tags = await api.tags.list()
+    if (!tags.ok) {
+      setError(tags.error.message)
+      return
+    }
+    setAvailableTags(tags.data)
+    setSelectedTagIds([])
+    setTagManagerOpen(false)
+    setEditingTag(null)
+    setTagToDelete(null)
     setReminderEnabled(false)
     setPendingAttachmentFiles(input?.files ?? [])
     setDialog({ kind: 'attachment-task', initialTitle: input?.initialTitle })
+  }
+
+  async function editAttachmentTask(task: AttachmentTask): Promise<void> {
+    const [allTags, taskTags] = await Promise.all([
+      api.tags.list(),
+      api.tags.listForTask({ taskId: task.id })
+    ])
+    if (!allTags.ok || !taskTags.ok) {
+      setError(!allTags.ok ? allTags.error.message : !taskTags.ok ? taskTags.error.message : '')
+      return
+    }
+    setAvailableTags(allTags.data)
+    setSelectedTagIds(taskTags.data.map((tag) => tag.id))
+    setTagManagerOpen(false)
+    setEditingTag(null)
+    setTagToDelete(null)
+    setReminderEnabled(Boolean(task.reminderAt))
+    setDialog({ kind: 'attachment-task', task })
+  }
+
+  async function createTag(): Promise<void> {
+    const result = await api.tags.create({ name: newTagName, color: newTagColor })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setAvailableTags((current) =>
+      [...current, result.data].sort((left, right) => left.name.localeCompare(right.name, 'zh-CN'))
+    )
+    setSelectedTagIds((current) => [...new Set([...current, result.data.id])])
+    setNewTagName('')
+    setError('')
+  }
+
+  async function saveTagName(): Promise<void> {
+    if (!editingTag) return
+    const result = await api.tags.rename({ id: editingTag.id, name: editingTagName })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setAvailableTags((current) =>
+      current.map((tag) => (tag.id === result.data.id ? result.data : tag))
+    )
+    setAttachmentTaskTags((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([taskId, tags]) => [
+          taskId,
+          tags.map((tag) => (tag.id === result.data.id ? result.data : tag))
+        ])
+      )
+    )
+    setEditingTag(null)
+    setError('')
+  }
+
+  async function confirmDeleteTag(): Promise<void> {
+    if (!tagToDelete) return
+    const result = await api.tags.delete({ id: tagToDelete.id })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setAvailableTags((current) => current.filter((tag) => tag.id !== tagToDelete.id))
+    setAttachmentTaskTags((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([taskId, tags]) => [
+          taskId,
+          tags.filter((tag) => tag.id !== tagToDelete.id)
+        ])
+      )
+    )
+    setSelectedTagIds((current) => current.filter((id) => id !== tagToDelete.id))
+    setTagToDelete(null)
+    setError('')
   }
 
   async function saveAttachmentTask(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -375,12 +506,20 @@ function App(): React.JSX.Element {
       setError(result.error.message)
       return
     }
+    const tagResult = await api.attachmentTasks.setTags({
+      taskId: result.data.id,
+      tagIds: selectedTagIds
+    })
     setAttachmentTasks((current) =>
       dialog?.kind === 'attachment-task' && dialog.task
         ? current.map((task) => (task.id === result.data.id ? result.data : task))
         : [...current, result.data]
     )
-    setError('')
+    if (!tagResult.ok) setError(tagResult.error.message)
+    else {
+      setAttachmentTaskTags((current) => ({ ...current, [result.data.id]: tagResult.data }))
+      setError('')
+    }
     setDialog(null)
     if (dialog?.kind === 'attachment-task' && !dialog.task && pendingAttachmentFiles.length > 0) {
       const files = pendingAttachmentFiles
@@ -839,6 +978,17 @@ function App(): React.JSX.Element {
                             {task.title}
                           </button>
                           <div className="item-meta">{task.introduction || '暂无介绍'}</div>
+                          <div className="task-tag-list" aria-label={`${task.title}的标签`}>
+                            {(attachmentTaskTags[task.id] ?? []).map((tag) => (
+                              <span
+                                className="task-tag-chip"
+                                key={tag.id}
+                                style={{ '--tag-color': tag.color } as React.CSSProperties}
+                              >
+                                {tag.name}
+                              </span>
+                            ))}
+                          </div>
                         </div>
                         <div className="item-date">
                           <span>截止</span>
@@ -865,14 +1015,22 @@ function App(): React.JSX.Element {
                   {selectedAttachmentTask.reminderAt &&
                     ` · 提醒于 ${displayDate(selectedAttachmentTask.reminderAt)}`}
                 </div>
+                <div className="task-tag-list detail-tags" aria-label="附件任务标签">
+                  {(attachmentTaskTags[selectedAttachmentTask.id] ?? []).map((tag) => (
+                    <span
+                      className="task-tag-chip"
+                      key={tag.id}
+                      style={{ '--tag-color': tag.color } as React.CSSProperties}
+                    >
+                      {tag.name}
+                    </span>
+                  ))}
+                </div>
               </div>
               <div className="header-actions">
                 <button
                   className="quiet-button"
-                  onClick={() => {
-                    setReminderEnabled(Boolean(selectedAttachmentTask.reminderAt))
-                    setDialog({ kind: 'attachment-task', task: selectedAttachmentTask })
-                  }}
+                  onClick={() => void editAttachmentTask(selectedAttachmentTask)}
                 >
                   编辑任务
                 </button>
@@ -1380,6 +1538,157 @@ function App(): React.JSX.Element {
                   defaultValue={dialog.task ? localDateTime(dialog.task.dueAt) : ''}
                 />
               </label>
+              <fieldset className="task-tag-editor">
+                <legend>任务标签</legend>
+                <div className="tag-editor-heading">
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => setTagManagerOpen((open) => !open)}
+                  >
+                    {tagManagerOpen ? '收起管理' : '管理标签'}
+                  </button>
+                </div>
+                {availableTags.length === 0 ? (
+                  <p className="detail-empty">还没有标签，可以在管理中创建。</p>
+                ) : (
+                  <div className="tag-selection-list">
+                    {availableTags.map((tag) => (
+                      <label className="tag-choice" key={tag.id}>
+                        <input
+                          type="checkbox"
+                          aria-label={`使用标签：${tag.name}`}
+                          checked={selectedTagIds.includes(tag.id)}
+                          onChange={(event) =>
+                            setSelectedTagIds((current) =>
+                              event.target.checked
+                                ? [...new Set([...current, tag.id])]
+                                : current.filter((id) => id !== tag.id)
+                            )
+                          }
+                        />
+                        <span
+                          className="task-tag-chip"
+                          style={{ '--tag-color': tag.color } as React.CSSProperties}
+                        >
+                          {tag.name}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {tagManagerOpen && (
+                  <section className="tag-manager" aria-label="标签管理">
+                    <div className="tag-create-row">
+                      <input
+                        aria-label="新标签名称"
+                        maxLength={40}
+                        placeholder="输入标签名称"
+                        value={newTagName}
+                        onChange={(event) => setNewTagName(event.target.value)}
+                      />
+                      <select
+                        aria-label="新标签颜色"
+                        value={newTagColor}
+                        onChange={(event) => setNewTagColor(event.target.value)}
+                      >
+                        {tagColorOptions.map((option) => (
+                          <option key={option.color} value={option.color}>
+                            {option.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="quiet-button"
+                        onClick={() => void createTag()}
+                      >
+                        创建标签
+                      </button>
+                    </div>
+                    {availableTags.map((tag) => (
+                      <div className="tag-manager-row" key={tag.id}>
+                        {editingTag?.id === tag.id ? (
+                          <>
+                            <input
+                              aria-label={`标签名称 ${tag.name}`}
+                              maxLength={40}
+                              value={editingTagName}
+                              onChange={(event) => setEditingTagName(event.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="quiet-button"
+                              onClick={() => void saveTagName()}
+                            >
+                              保存名称
+                            </button>
+                            <button
+                              type="button"
+                              className="quiet-button"
+                              onClick={() => setEditingTag(null)}
+                            >
+                              取消
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span
+                              className="task-tag-chip"
+                              style={{ '--tag-color': tag.color } as React.CSSProperties}
+                            >
+                              {tag.name}
+                            </span>
+                            <button
+                              type="button"
+                              className="quiet-button"
+                              onClick={() => {
+                                setEditingTag(tag)
+                                setEditingTagName(tag.name)
+                              }}
+                            >
+                              改名
+                            </button>
+                            <button
+                              type="button"
+                              className="quiet-button danger-text"
+                              onClick={() => setTagToDelete(tag)}
+                            >
+                              删除
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                    {tagToDelete && (
+                      <div
+                        className="tag-delete-confirm"
+                        role="alertdialog"
+                        aria-label={`确认删除标签 ${tagToDelete.name}`}
+                      >
+                        <p>
+                          删除“{tagToDelete.name}
+                          ”会从使用它的附件任务中解除关联，不会删除任务或资料。
+                        </p>
+                        <button
+                          type="button"
+                          className="quiet-button danger-text"
+                          onClick={() => void confirmDeleteTag()}
+                        >
+                          确认删除标签
+                        </button>
+                        <button
+                          type="button"
+                          className="quiet-button"
+                          onClick={() => setTagToDelete(null)}
+                        >
+                          取消
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                )}
+              </fieldset>
               <label className="reminder-toggle">
                 <input
                   type="checkbox"

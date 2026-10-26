@@ -299,6 +299,110 @@ h1 {
   padding: 0;
   list-style: none;
 }
+.task-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.task-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 21px;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--tag-color) 36%, transparent);
+  border-radius: 999px;
+  color: var(--tag-color);
+  background: color-mix(in srgb, var(--tag-color) 12%, var(--surface));
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.detail-tags {
+  margin-top: 9px;
+}
+.task-tag-editor {
+  min-width: 0;
+  margin: 14px 0 4px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tag-editor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.task-tag-editor > legend {
+  padding: 0;
+  font-size: 12px;
+  font-weight: 650;
+}
+.tag-selection-list,
+.tag-manager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tag-choice {
+  display: inline-flex !important;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px !important;
+  min-height: 25px;
+  color: var(--ink) !important;
+  font-size: 11px;
+}
+.tag-choice input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.tag-create-row,
+.tag-manager-row,
+.tag-delete-confirm {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 8px;
+}
+.tag-create-row input,
+.tag-manager-row input,
+.tag-create-row select {
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  font-size: 12px;
+}
+.tag-create-row input,
+.tag-manager-row input {
+  flex: 1;
+}
+.tag-manager {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.tag-delete-confirm {
+  flex-wrap: wrap;
+  padding: 9px;
+  border-radius: 7px;
+  background: var(--canvas);
+}
+.tag-delete-confirm p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
 .attachment-task-row {
   display: grid;
   grid-template-columns: 22px minmax(140px, 1fr) minmax(120px, 190px);

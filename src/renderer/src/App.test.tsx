@@ -8,6 +8,7 @@ import type {
   AttachmentTask,
   Group,
   TaskHelperApi,
+  Tag,
   TemporaryItem
 } from '../../shared/api'
 import App from './App'
@@ -19,6 +20,7 @@ function makeApi(overrides: Record<string, unknown> = {}): {
   group: Group
   item: TemporaryItem
   attachmentTask: AttachmentTask
+  tag: Tag
 } {
   const group: Group = {
     id: 'group-1',
@@ -50,6 +52,13 @@ function makeApi(overrides: Record<string, unknown> = {}): {
     createdAt: group.createdAt,
     updatedAt: group.updatedAt
   }
+  const tag: Tag = {
+    id: 'tag-1',
+    name: '客户',
+    color: '#368A82',
+    createdAt: group.createdAt,
+    updatedAt: group.updatedAt
+  }
   const api = {
     groups: {
       list: vi.fn(async () => ({ ok: true, data: [group] })),
@@ -74,7 +83,8 @@ function makeApi(overrides: Record<string, unknown> = {}): {
       update: vi.fn(async () => ({ ok: true, data: attachmentTask })),
       setCompleted: vi.fn(async () => ({ ok: true, data: attachmentTask })),
       archive: vi.fn(async () => ({ ok: true, data: attachmentTask })),
-      restore: vi.fn(async () => ({ ok: true, data: attachmentTask }))
+      restore: vi.fn(async () => ({ ok: true, data: attachmentTask })),
+      setTags: vi.fn(async () => ({ ok: true, data: [] as Tag[] }))
     },
     subtasks: {
       list: vi.fn(async () => ({ ok: true, data: [] as AttachmentSubtask[] })),
@@ -104,6 +114,13 @@ function makeApi(overrides: Record<string, unknown> = {}): {
       listTemporary: vi.fn(async () => empty<TemporaryItem[]>()),
       restoreTemporary: vi.fn(async () => ({ ok: true, data: item }))
     },
+    tags: {
+      list: vi.fn(async () => ({ ok: true, data: [] as Tag[] })),
+      create: vi.fn(async () => ({ ok: true, data: tag })),
+      rename: vi.fn(async () => ({ ok: true, data: tag })),
+      delete: vi.fn(async () => ({ ok: true, data: undefined })),
+      listForTask: vi.fn(async () => ({ ok: true, data: [] as Tag[] }))
+    },
     reminders: {
       listNotifications: vi.fn(async () => empty<never[]>()),
       onOpenItem: vi.fn(() => () => undefined),
@@ -126,7 +143,7 @@ function makeApi(overrides: Record<string, unknown> = {}): {
     ...overrides
   }
   Object.assign(window, { taskHelper: api })
-  return { api: api as unknown as TaskHelperApi, group, item, attachmentTask }
+  return { api: api as unknown as TaskHelperApi, group, item, attachmentTask, tag }
 }
 
 afterEach(cleanup)
@@ -205,6 +222,69 @@ describe('TaskHelper 主界面', () => {
     await user.click(screen.getByRole('button', { name: '打开任务文件夹' }))
 
     expect(api.files.openTaskFolder).toHaveBeenCalledWith({ taskId: attachmentTask.id })
+  })
+
+  it('创建附件任务时可选择已有全局标签并保存关联', async () => {
+    const user = userEvent.setup()
+    const { api, group, attachmentTask, tag } = makeApi()
+    api.tags.list = vi.fn(async () => ({ ok: true as const, data: [tag] }))
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [] }))
+    api.attachmentTasks.setTags = vi.fn(async () => ({ ok: true as const, data: [tag] }))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '新建附件任务' }))
+    const dialog = await screen.findByRole('dialog', { name: '新建附件任务' })
+    await user.type(within(dialog).getByLabelText('任务名称'), '新任务')
+    await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-30T09:00')
+    await user.click(within(dialog).getByLabelText('使用标签：客户'))
+    await user.click(within(dialog).getByRole('button', { name: '保存任务' }))
+
+    await waitFor(() => expect(api.attachmentTasks.create).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(api.attachmentTasks.setTags).toHaveBeenCalledWith({
+        taskId: attachmentTask.id,
+        tagIds: [tag.id]
+      })
+    )
+    expect(api.tags.list).toHaveBeenCalled()
+    expect(group.id).toBe('group-1')
+  })
+
+  it('标签管理可改名，并在确认后删除且不删除任务', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask, tag } = makeApi()
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    api.tags.list = vi.fn(async () => ({ ok: true as const, data: [tag] }))
+    api.tags.listForTask = vi.fn(async () => ({ ok: true as const, data: [tag] }))
+    api.tags.rename = vi.fn(async ({ name }: { id: string; name: string }) => ({
+      ok: true as const,
+      data: { ...tag, name }
+    }))
+    api.tags.delete = vi.fn(async () => ({ ok: true as const, data: undefined }))
+    render(<App />)
+    await user.click(
+      await screen.findByRole('button', { name: `打开附件任务：${attachmentTask.title}` })
+    )
+    expect(await screen.findByText('客户')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '编辑任务' }))
+    const dialog = await screen.findByRole('dialog', { name: '编辑附件任务' })
+    await user.click(within(dialog).getByRole('button', { name: '管理标签' }))
+    await user.click(within(dialog).getByRole('button', { name: '改名' }))
+    const nameInput = within(dialog).getByLabelText('标签名称 客户')
+    await user.clear(nameInput)
+    await user.type(nameInput, '重点')
+    await user.click(within(dialog).getByRole('button', { name: '保存名称' }))
+
+    expect(await within(dialog).findByRole('checkbox', { name: '使用标签：重点' })).toBeTruthy()
+    expect(api.tags.rename).toHaveBeenCalledWith({ id: tag.id, name: '重点' })
+    await user.click(within(dialog).getByRole('button', { name: '删除' }))
+    expect(api.tags.delete).not.toHaveBeenCalled()
+    const confirmation = within(dialog).getByRole('alertdialog', { name: '确认删除标签 重点' })
+    expect(within(confirmation).getByText(/不会删除任务或资料/)).toBeTruthy()
+    await user.click(within(confirmation).getByRole('button', { name: '确认删除标签' }))
+
+    await waitFor(() => expect(api.tags.delete).toHaveBeenCalledWith({ id: tag.id }))
+    expect(within(dialog).queryByText('重点')).toBeNull()
+    expect(await screen.findByRole('heading', { name: attachmentTask.title })).toBeTruthy()
   })
 
   it('可将拖入的文件复制到当前附件任务', async () => {
