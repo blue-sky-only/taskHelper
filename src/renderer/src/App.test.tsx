@@ -1,0 +1,316 @@
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ApiResult, Group, TaskHelperApi, TemporaryItem } from '../../shared/api'
+import App from './App'
+
+const empty = <T,>(): ApiResult<T> => ({ ok: true, data: [] as T })
+
+function makeApi(overrides: Record<string, unknown> = {}): {
+  api: TaskHelperApi
+  group: Group
+  item: TemporaryItem
+} {
+  const group: Group = {
+    id: 'group-1',
+    name: '工作',
+    createdAt: '2026-10-27T00:00:00.000Z',
+    updatedAt: '2026-10-27T00:00:00.000Z'
+  }
+  const item: TemporaryItem = {
+    id: 'item-1',
+    groupId: group.id,
+    title: '交付报告',
+    dueAt: '2026-10-28T09:00:00.000Z',
+    reminderAt: null,
+    completedAt: null,
+    createdAt: group.createdAt,
+    updatedAt: group.updatedAt
+  }
+  const api = {
+    groups: {
+      list: vi.fn(async () => ({ ok: true, data: [group] })),
+      create: vi.fn(async ({ name }: { name: string }) => ({ ok: true, data: { ...group, name } })),
+      rename: vi.fn(async () => ({ ok: true, data: group })),
+      delete: vi.fn(async () => ({ ok: true, data: undefined }))
+    },
+    temporaryItems: {
+      list: vi.fn(async () => ({ ok: true, data: [] })),
+      create: vi.fn(async () => ({ ok: true, data: item })),
+      update: vi.fn(async () => ({ ok: true, data: item })),
+      delete: vi.fn(async () => ({ ok: true, data: undefined })),
+      setCompleted: vi.fn(async () => ({
+        ok: true,
+        data: { ...item, completedAt: '2026-10-27T10:00:00.000Z' }
+      }))
+    },
+    archives: {
+      listTemporary: vi.fn(async () => empty<TemporaryItem[]>()),
+      restoreTemporary: vi.fn(async () => ({ ok: true, data: item }))
+    },
+    reminders: {
+      listNotifications: vi.fn(async () => empty<never[]>()),
+      onOpenItem: vi.fn(() => () => undefined)
+    },
+    settings: {
+      get: vi.fn(async () => ({
+        ok: true,
+        data: { launchAtLogin: false, lastSelectedGroupId: null }
+      })),
+      setLaunchAtLogin: vi.fn(async () => ({
+        ok: true,
+        data: { launchAtLogin: true, lastSelectedGroupId: null }
+      })),
+      setLastSelectedGroup: vi.fn(async () => ({
+        ok: true,
+        data: { launchAtLogin: false, lastSelectedGroupId: null }
+      }))
+    },
+    ...overrides
+  }
+  Object.assign(window, { taskHelper: api })
+  return { api: api as unknown as TaskHelperApi, group, item }
+}
+
+afterEach(cleanup)
+
+describe('TaskHelper 主界面', () => {
+  it('没有分组时引导创建，并在创建后打开空清单', async () => {
+    const user = userEvent.setup()
+    const createdGroup: Group = {
+      id: 'new-group',
+      name: '学习',
+      createdAt: '2026-10-27T00:00:00.000Z',
+      updatedAt: '2026-10-27T00:00:00.000Z'
+    }
+    const { api } = makeApi({
+      groups: {
+        ...makeApiGroupsEmpty(),
+        list: vi
+          .fn()
+          .mockResolvedValueOnce({ ok: true, data: [] as Group[] })
+          .mockResolvedValue({ ok: true, data: [createdGroup] }),
+        create: vi.fn(async ({ name }: { name: string }) => ({
+          ok: true,
+          data: { ...createdGroup, name }
+        }))
+      }
+    })
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: '创建第一个分组' })).toBeTruthy()
+    await user.click(screen.getAllByRole('button', { name: '创建分组' }).at(-1)!)
+    const dialog = screen.getByRole('dialog', { name: '新建分组' })
+    await user.type(within(dialog).getByLabelText('分组名称'), '学习')
+    await user.click(within(dialog).getByRole('button', { name: '保存分组' }))
+
+    await waitFor(() => expect(api.groups.create).toHaveBeenCalledWith({ name: '学习' }))
+    expect(await screen.findByRole('heading', { name: '学习' })).toBeTruthy()
+    expect(await screen.findByText('这里还没有事项。')).toBeTruthy()
+  })
+
+  it('创建临时事项时要求截止时间并保存独立提醒时间', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+    render(<App />)
+    await screen.findByRole('heading', { name: '工作' })
+    await user.click(screen.getByRole('button', { name: '＋ 添加事项' }))
+    const dialog = screen.getByRole('dialog', { name: '添加事项' })
+    await user.type(within(dialog).getByLabelText('事项名称'), '预约评审')
+    await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-29T10:30')
+    await user.click(within(dialog).getByRole('checkbox', { name: '设置提醒' }))
+    await user.type(within(dialog).getByLabelText('提醒时间'), '2026-10-29T10:00')
+    await user.click(within(dialog).getByRole('button', { name: '保存事项' }))
+
+    await waitFor(() =>
+      expect(api.temporaryItems.create).toHaveBeenCalledWith({
+        groupId: 'group-1',
+        title: '预约评审',
+        dueAt: new Date('2026-10-29T10:30').toISOString(),
+        reminderAt: new Date('2026-10-29T10:00').toISOString()
+      })
+    )
+  })
+
+  it('未启用提醒时仍可只按截止时间保存事项', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+    render(<App />)
+    await screen.findByRole('heading', { name: '工作' })
+    await user.click(screen.getByRole('button', { name: '＋ 添加事项' }))
+    const dialog = screen.getByRole('dialog', { name: '添加事项' })
+    await user.type(within(dialog).getByLabelText('事项名称'), '只设截止时间')
+    await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-29T11:00')
+    await user.click(within(dialog).getByRole('button', { name: '保存事项' }))
+
+    await waitFor(() =>
+      expect(api.temporaryItems.create).toHaveBeenCalledWith({
+        groupId: 'group-1',
+        title: '只设截止时间',
+        dueAt: new Date('2026-10-29T11:00').toISOString(),
+        reminderAt: null
+      })
+    )
+  })
+
+  it('点击应用内提醒后打开所属分组和事项', async () => {
+    const user = userEvent.setup()
+    const group = {
+      id: 'group-1',
+      name: '工作',
+      createdAt: '2026-10-27T00:00:00.000Z',
+      updatedAt: '2026-10-27T00:00:00.000Z'
+    }
+    const item: TemporaryItem = {
+      id: 'item-1',
+      groupId: group.id,
+      title: '交付报告',
+      dueAt: '2026-10-28T09:00:00.000Z',
+      reminderAt: null,
+      completedAt: null,
+      createdAt: group.createdAt,
+      updatedAt: group.updatedAt
+    }
+    makeApi({
+      reminders: {
+        listNotifications: vi.fn(async () => ({
+          ok: true,
+          data: [
+            {
+              id: 'notice-1',
+              itemId: 'item-1',
+              triggeredAt: '2026-10-27T08:00:00.000Z',
+              groupId: 'group-1',
+              groupName: '工作',
+              itemTitle: '交付报告'
+            }
+          ]
+        })),
+        onOpenItem: vi.fn(() => () => undefined)
+      },
+      temporaryItems: {
+        ...makeApiTemporaryItems(item),
+        list: vi.fn(async () => ({ ok: true, data: [item] }))
+      }
+    })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /通知/ }))
+    await user.click(await screen.findByRole('button', { name: '打开提醒：交付报告' }))
+
+    expect(await screen.findByRole('heading', { name: group.name })).toBeTruthy()
+    expect(screen.getByText(item.title)).toBeTruthy()
+  })
+
+  it('归档列表可按原分组筛选事项', async () => {
+    const user = userEvent.setup()
+    const groups = [
+      {
+        id: 'group-1',
+        name: '工作',
+        createdAt: '2026-10-27T00:00:00.000Z',
+        updatedAt: '2026-10-27T00:00:00.000Z'
+      },
+      {
+        id: 'group-2',
+        name: '家庭',
+        createdAt: '2026-10-27T00:00:00.000Z',
+        updatedAt: '2026-10-27T00:00:00.000Z'
+      }
+    ]
+    const archived = [
+      {
+        id: 'item-1',
+        groupId: 'group-1',
+        title: '工作归档',
+        dueAt: '2026-10-28T09:00:00.000Z',
+        reminderAt: null,
+        completedAt: '2026-10-27T08:00:00.000Z',
+        createdAt: groups[0].createdAt,
+        updatedAt: groups[0].updatedAt
+      },
+      {
+        id: 'item-2',
+        groupId: 'group-2',
+        title: '家庭归档',
+        dueAt: '2026-10-29T09:00:00.000Z',
+        reminderAt: null,
+        completedAt: '2026-10-27T08:00:00.000Z',
+        createdAt: groups[0].createdAt,
+        updatedAt: groups[0].updatedAt
+      }
+    ] as TemporaryItem[]
+    const listTemporary = vi.fn(async (input?: { groupId?: string }) => ({
+      ok: true as const,
+      data: input?.groupId ? archived.filter((entry) => entry.groupId === input.groupId) : archived
+    }))
+    makeApi({
+      groups: {
+        ...makeApiGroupsEmpty(),
+        list: vi.fn(async () => ({ ok: true as const, data: groups }))
+      },
+      archives: {
+        listTemporary,
+        restoreTemporary: vi.fn(async () => ({ ok: true as const, data: archived[0] }))
+      }
+    })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /归档/ }))
+
+    expect(await screen.findByText('工作归档')).toBeTruthy()
+    expect(screen.getByText('家庭归档')).toBeTruthy()
+    await user.selectOptions(screen.getByLabelText('按分组筛选'), 'group-1')
+
+    await waitFor(() => expect(listTemporary).toHaveBeenLastCalledWith({ groupId: 'group-1' }))
+    expect(screen.getByText('工作归档')).toBeTruthy()
+    expect(screen.queryByText('家庭归档')).toBeNull()
+  })
+
+  it('启动时优先回到上次打开的分组', async () => {
+    const groupA = {
+      id: 'group-1',
+      name: '工作',
+      createdAt: '2026-10-27T00:00:00.000Z',
+      updatedAt: '2026-10-27T00:00:00.000Z'
+    }
+    const groupB = {
+      id: 'group-2',
+      name: '家庭',
+      createdAt: '2026-10-27T00:00:00.000Z',
+      updatedAt: '2026-10-27T00:00:00.000Z'
+    }
+    makeApi({
+      groups: {
+        ...makeApiGroupsEmpty(),
+        list: vi.fn(async () => ({ ok: true as const, data: [groupA, groupB] }))
+      },
+      settings: {
+        get: vi.fn(async () => ({
+          ok: true as const,
+          data: { launchAtLogin: false, lastSelectedGroupId: 'group-2' }
+        }))
+      }
+    })
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: '家庭' })).toBeTruthy()
+  })
+})
+
+function makeApiGroupsEmpty(): TaskHelperApi['groups'] {
+  return {
+    list: vi.fn(async () => ({ ok: true as const, data: [] as Group[] })),
+    create: vi.fn(async () => ({ ok: true as const, data: {} as Group })),
+    rename: vi.fn(async () => ({ ok: true as const, data: {} as Group })),
+    delete: vi.fn(async () => ({ ok: true as const, data: undefined }))
+  }
+}
+
+function makeApiTemporaryItems(item: TemporaryItem): TaskHelperApi['temporaryItems'] {
+  return {
+    list: vi.fn(async () => ({ ok: true as const, data: [] as TemporaryItem[] })),
+    create: vi.fn(async () => ({ ok: true as const, data: item })),
+    update: vi.fn(async () => ({ ok: true as const, data: item })),
+    delete: vi.fn(async () => ({ ok: true as const, data: undefined })),
+    setCompleted: vi.fn(async () => ({ ok: true as const, data: item }))
+  }
+}

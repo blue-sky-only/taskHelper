@@ -66,6 +66,9 @@ export function createGroupService(database: Database.Database): GroupService {
     rename(input: { id: string; name: string }): Result<Group> {
       const name = normalizeName(input?.name)
       if (!name) return { ok: false, error: { code: 'VALIDATION', message: '请输入分组名称。' } }
+      if (typeof input?.id !== 'string' || !input.id.trim()) {
+        return { ok: false, error: { code: 'VALIDATION', message: '请选择要重命名的分组。' } }
+      }
       if (!getGroup(input.id))
         return { ok: false, error: { code: 'NOT_FOUND', message: '找不到这个分组。' } }
 
@@ -78,6 +81,9 @@ export function createGroupService(database: Database.Database): GroupService {
     },
 
     delete(input: { id: string }): Result<void> {
+      if (typeof input?.id !== 'string' || !input.id.trim()) {
+        return { ok: false, error: { code: 'VALIDATION', message: '请选择要删除的分组。' } }
+      }
       if (!getGroup(input.id))
         return { ok: false, error: { code: 'NOT_FOUND', message: '找不到这个分组。' } }
 

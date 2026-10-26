@@ -1,34 +1,720 @@
-import Versions from './components/Versions'
-import electronLogo from './assets/electron.svg'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import type { AppSettings, Group, ReminderNotification, TemporaryItem } from '../../shared/api'
+import type { ReminderOpenTarget } from '../../shared/api'
+
+type View = 'list' | 'archive' | 'notifications' | 'settings'
+type Dialog =
+  | { kind: 'group'; group?: Group }
+  | { kind: 'item'; item?: TemporaryItem }
+  | { kind: 'delete-item'; item: TemporaryItem }
+  | { kind: 'delete-group'; group: Group }
+  | null
+
+function localDateTime(value: string): string {
+  const date = new Date(value)
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return local.toISOString().slice(0, 16)
+}
+
+function displayDate(value: string): string {
+  return new Intl.DateTimeFormat('zh-CN', {
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  }).format(new Date(value))
+}
 
 function App(): React.JSX.Element {
-  const ipcHandle = (): void => window.electron.ipcRenderer.send('ping')
+  const api = window.taskHelper
+  const [groups, setGroups] = useState<Group[]>([])
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null)
+  const [items, setItems] = useState<TemporaryItem[]>([])
+  const [archives, setArchives] = useState<TemporaryItem[]>([])
+  const [notifications, setNotifications] = useState<ReminderNotification[]>([])
+  const [archiveGroupId, setArchiveGroupId] = useState('')
+  const [settings, setSettings] = useState<AppSettings>({
+    launchAtLogin: false,
+    lastSelectedGroupId: null
+  })
+  const [view, setView] = useState<View>('list')
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [reminderEnabled, setReminderEnabled] = useState(false)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [focusItemId, setFocusItemId] = useState<string | null>(null)
+  const lastScrolledItemId = useRef<string | null>(null)
+  const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null
+
+  const loadGroups = useCallback(async () => {
+    setLoading(true)
+    const [groupResult, settingsResult] = await Promise.all([api.groups.list(), api.settings.get()])
+    if (groupResult.ok) {
+      setGroups(groupResult.data)
+      setSelectedGroupId((current) =>
+        current && groupResult.data.some((group) => group.id === current)
+          ? current
+          : settingsResult.ok &&
+              groupResult.data.some((group) => group.id === settingsResult.data.lastSelectedGroupId)
+            ? settingsResult.data.lastSelectedGroupId
+            : (groupResult.data[0]?.id ?? null)
+      )
+    } else setError(groupResult.error.message)
+    setLoading(false)
+  }, [api])
+
+  useEffect(() => {
+    void Promise.resolve().then(loadGroups)
+  }, [loadGroups])
+
+  const openItem = useCallback((target: ReminderOpenTarget) => {
+    setSelectedGroupId(target.groupId)
+    setFocusItemId(target.itemId)
+    lastScrolledItemId.current = null
+    setView('list')
+  }, [])
+
+  useEffect(() => api.reminders.onOpenItem(openItem), [api, openItem])
+
+  const loadItems = useCallback(
+    async (groupId: string) => {
+      const result = await api.temporaryItems.list({ groupId })
+      if (result.ok) setItems(result.data)
+      else setError(result.error.message)
+    },
+    [api]
+  )
+
+  useEffect(() => {
+    if (view === 'list' && selectedGroupId)
+      void Promise.resolve().then(() => loadItems(selectedGroupId))
+  }, [view, selectedGroupId, loadItems])
+
+  useEffect(() => {
+    if (
+      !focusItemId ||
+      focusItemId === lastScrolledItemId.current ||
+      !items.some((item) => item.id === focusItemId)
+    )
+      return
+    document
+      .getElementById(`item-${focusItemId}`)
+      ?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    lastScrolledItemId.current = focusItemId
+  }, [items, focusItemId])
+
+  useEffect(() => {
+    if (view === 'archive') {
+      const input = archiveGroupId ? { groupId: archiveGroupId } : undefined
+      void api.archives.listTemporary(input).then((result) => {
+        if (result.ok) setArchives(result.data)
+        else setError(result.error.message)
+      })
+    }
+    if (view === 'notifications') {
+      void api.reminders.listNotifications().then((result) => {
+        if (result.ok) setNotifications(result.data)
+        else setError(result.error.message)
+      })
+    }
+    if (view === 'settings') {
+      void api.settings.get().then((result) => {
+        if (result.ok) setSettings(result.data)
+        else setError(result.error.message)
+      })
+    }
+  }, [view, api, archiveGroupId])
+
+  const orderedItems = useMemo(
+    () => [...items].sort((a, b) => a.dueAt.localeCompare(b.dueAt)),
+    [items]
+  )
+
+  async function saveGroup(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const name = String(form.get('name') ?? '').trim()
+    const result =
+      dialog?.kind === 'group' && dialog.group
+        ? await api.groups.rename({ id: dialog.group.id, name })
+        : await api.groups.create({ name })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setError('')
+    const isNewGroup = dialog?.kind !== 'group' || !dialog.group
+    if (isNewGroup) {
+      setSelectedGroupId(result.data.id)
+      await api.settings.setLastSelectedGroup({ groupId: result.data.id })
+    }
+    await loadGroups()
+    setView('list')
+    setDialog(null)
+  }
+
+  async function selectGroup(groupId: string): Promise<void> {
+    setSelectedGroupId(groupId)
+    setView('list')
+    setError('')
+    const result = await api.settings.setLastSelectedGroup({ groupId })
+    if (!result.ok) setError(result.error.message)
+  }
+
+  async function saveItem(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault()
+    if (!selectedGroup) return
+    const form = new FormData(event.currentTarget)
+    const title = String(form.get('title') ?? '').trim()
+    const dueValue = String(form.get('dueAt') ?? '')
+    const reminderValue = String(form.get('reminderAt') ?? '')
+    if (!title || !dueValue) {
+      setError('请填写事项名称和截止日期、时间。')
+      return
+    }
+    const input = {
+      title,
+      dueAt: new Date(dueValue).toISOString(),
+      reminderAt: reminderEnabled && reminderValue ? new Date(reminderValue).toISOString() : null
+    }
+    const result =
+      dialog?.kind === 'item' && dialog.item
+        ? await api.temporaryItems.update({ id: dialog.item.id, ...input })
+        : await api.temporaryItems.create({ groupId: selectedGroup.id, ...input })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setItems((current) =>
+      dialog?.kind === 'item' && dialog.item
+        ? current.map((item) => (item.id === result.data.id ? result.data : item))
+        : [...current, result.data]
+    )
+    setError('')
+    setDialog(null)
+  }
+
+  async function toggleItem(item: TemporaryItem): Promise<void> {
+    const result = await api.temporaryItems.setCompleted({
+      id: item.id,
+      completed: !item.completedAt
+    })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setItems((current) => current.map((entry) => (entry.id === item.id ? result.data : entry)))
+  }
+
+  async function removeItem(item: TemporaryItem): Promise<void> {
+    const result = await api.temporaryItems.delete({ id: item.id })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setItems((current) => current.filter((entry) => entry.id !== item.id))
+    setDialog(null)
+  }
+
+  async function removeGroup(group: Group): Promise<void> {
+    const result = await api.groups.delete({ id: group.id })
+    if (!result.ok) {
+      setError(result.error.message)
+      setDialog(null)
+      return
+    }
+    setGroups((current) => current.filter((entry) => entry.id !== group.id))
+    const fallbackGroupId = groups.find((entry) => entry.id !== group.id)?.id ?? null
+    setSelectedGroupId((current) => (current === group.id ? fallbackGroupId : current))
+    if (selectedGroupId === group.id)
+      await api.settings.setLastSelectedGroup({ groupId: fallbackGroupId })
+    setDialog(null)
+  }
+
+  async function restoreItem(item: TemporaryItem): Promise<void> {
+    const result = await api.archives.restoreTemporary({ id: item.id })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setArchives((current) => current.filter((entry) => entry.id !== item.id))
+  }
+
+  async function setLaunchAtLogin(enabled: boolean): Promise<void> {
+    const result = await api.settings.setLaunchAtLogin({ enabled })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setSettings(result.data)
+  }
 
   return (
-    <>
-      <img alt="logo" className="logo" src={electronLogo} />
-      <div className="creator">Powered by electron-vite</div>
-      <div className="text">
-        Build an Electron app with <span className="react">React</span>
-        &nbsp;and <span className="ts">TypeScript</span>
-      </div>
-      <p className="tip">
-        Please try pressing <code>F12</code> to open the devTool
-      </p>
-      <div className="actions">
-        <div className="action">
-          <a href="https://electron-vite.org/" target="_blank" rel="noreferrer">
-            Documentation
-          </a>
+    <div className="app-shell">
+      <aside className="sidebar" aria-label="主导航">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            T
+          </span>
+          <span>TaskHelper</span>
         </div>
-        <div className="action">
-          <a target="_blank" rel="noreferrer" onClick={ipcHandle}>
-            Send IPC
-          </a>
+        <div className="side-section-head">
+          <span>分组</span>
+          <button
+            className="icon-button"
+            aria-label="创建分组"
+            onClick={() => setDialog({ kind: 'group' })}
+          >
+            ＋
+          </button>
         </div>
-      </div>
-      <Versions></Versions>
-    </>
+        <nav className="group-nav" aria-label="任务分组">
+          {groups.map((group) => (
+            <button
+              key={group.id}
+              className={`nav-row ${view === 'list' && selectedGroupId === group.id ? 'selected' : ''}`}
+              onClick={() => void selectGroup(group.id)}
+            >
+              <span className="group-dot" aria-hidden="true" />
+              {group.name}
+            </button>
+          ))}
+          {!loading && groups.length === 0 && (
+            <p className="sidebar-hint">创建一个分组，开始整理任务。</p>
+          )}
+        </nav>
+        <div className="global-nav" aria-label="其他页面">
+          <button
+            className={`nav-row ${view === 'archive' ? 'selected' : ''}`}
+            onClick={() => {
+              setView('archive')
+              setError('')
+            }}
+          >
+            <span className="nav-glyph">▤</span>归档
+          </button>
+          <button
+            className={`nav-row ${view === 'notifications' ? 'selected' : ''}`}
+            onClick={() => {
+              setView('notifications')
+              setError('')
+            }}
+          >
+            <span className="nav-glyph">◉</span>通知
+          </button>
+          <button
+            className={`nav-row ${view === 'settings' ? 'selected' : ''}`}
+            onClick={() => {
+              setView('settings')
+              setError('')
+            }}
+          >
+            <span className="nav-glyph">⚙</span>设置
+          </button>
+        </div>
+        <div className="sidebar-foot">仅保存在这台 Mac 上</div>
+      </aside>
+
+      <main className="workspace">
+        {error && (
+          <div className="notice-error" role="alert">
+            <span>{error}</span>
+            <button aria-label="关闭提示" onClick={() => setError('')}>
+              ×
+            </button>
+          </div>
+        )}
+        {loading && (
+          <div className="loading-state" role="status">
+            正在读取本机清单…
+          </div>
+        )}
+        {!loading && view === 'list' && !selectedGroup && (
+          <section className="welcome-state">
+            <span className="welcome-mark" aria-hidden="true">
+              ＋
+            </span>
+            <h1>创建第一个分组</h1>
+            <p>分组可以整理不同场景中的临时事项。</p>
+            <button className="primary-button" onClick={() => setDialog({ kind: 'group' })}>
+              创建分组
+            </button>
+          </section>
+        )}
+        {!loading && view === 'list' && selectedGroup && (
+          <>
+            <header className="page-header">
+              <div>
+                <div className="eyebrow">临时清单</div>
+                <h1>{selectedGroup.name}</h1>
+              </div>
+              <div className="header-actions">
+                <button
+                  className="quiet-button"
+                  onClick={() => setDialog({ kind: 'group', group: selectedGroup })}
+                >
+                  重命名
+                </button>
+                <button
+                  className="quiet-button danger-text"
+                  onClick={() => setDialog({ kind: 'delete-group', group: selectedGroup })}
+                >
+                  删除分组
+                </button>
+                <button
+                  className="primary-button"
+                  onClick={() => {
+                    setError('')
+                    setReminderEnabled(false)
+                    setDialog({ kind: 'item' })
+                  }}
+                >
+                  ＋ 添加事项
+                </button>
+              </div>
+            </header>
+            <div className="list-heading">
+              <h2>事项</h2>
+              <span>{items.length} 项</span>
+            </div>
+            {orderedItems.length === 0 ? (
+              <div className="empty-list">
+                <span className="empty-rule" />
+                <p>这里还没有事项。</p>
+                <button
+                  className="text-button"
+                  onClick={() => {
+                    setReminderEnabled(false)
+                    setDialog({ kind: 'item' })
+                  }}
+                >
+                  添加第一项
+                </button>
+              </div>
+            ) : (
+              <ul className="item-list">
+                {orderedItems.map((item) => (
+                  <li
+                    id={`item-${item.id}`}
+                    className={`item-row ${item.completedAt ? 'is-complete' : ''}`}
+                    key={item.id}
+                  >
+                    <button
+                      className={`check-button ${item.completedAt ? 'checked' : ''}`}
+                      aria-label={item.completedAt ? `恢复${item.title}` : `完成${item.title}`}
+                      onClick={() => void toggleItem(item)}
+                    >
+                      {item.completedAt ? '✓' : ''}
+                    </button>
+                    <div className="item-copy">
+                      <div className="item-title">{item.title}</div>
+                      <div className="item-meta">
+                        {item.completedAt
+                          ? `完成于 ${displayDate(item.completedAt)}`
+                          : item.reminderAt
+                            ? `提醒于 ${displayDate(item.reminderAt)}`
+                            : '未设置提醒'}
+                      </div>
+                    </div>
+                    <div className="item-date">
+                      <span>截止</span>
+                      {displayDate(item.dueAt)}
+                    </div>
+                    <div className="item-actions">
+                      <button
+                        className="icon-button"
+                        aria-label={`编辑${item.title}`}
+                        onClick={() => {
+                          setReminderEnabled(Boolean(item.reminderAt))
+                          setDialog({ kind: 'item', item })
+                        }}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        className="icon-button danger-text"
+                        aria-label={`删除${item.title}`}
+                        onClick={() => setDialog({ kind: 'delete-item', item })}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+        {!loading && view === 'archive' && (
+          <section className="global-page">
+            <header className="page-header archive-header">
+              <div>
+                <div className="eyebrow">已完成</div>
+                <h1>归档</h1>
+              </div>
+              <label className="archive-filter">
+                按分组筛选
+                <select
+                  aria-label="按分组筛选"
+                  value={archiveGroupId}
+                  onChange={(event) => setArchiveGroupId(event.target.value)}
+                >
+                  <option value="">所有分组</option>
+                  {groups.map((group) => (
+                    <option key={group.id} value={group.id}>
+                      {group.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </header>
+            {archives.length === 0 ? (
+              <div className="empty-list">
+                <span className="empty-rule" />
+                <p>还没有已完成的事项。</p>
+              </div>
+            ) : (
+              <ul className="item-list">
+                {archives.map((item) => (
+                  <li className="item-row is-complete" key={item.id}>
+                    <span className="check-button checked" aria-hidden="true">
+                      ✓
+                    </span>
+                    <div className="item-copy">
+                      <div className="item-title">{item.title}</div>
+                      <div className="item-meta">
+                        {groups.find((group) => group.id === item.groupId)?.name ?? '已删除分组'} ·
+                        完成于 {displayDate(item.completedAt!)}
+                      </div>
+                    </div>
+                    <button className="quiet-button" onClick={() => void restoreItem(item)}>
+                      恢复
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+        {!loading && view === 'notifications' && (
+          <section className="global-page">
+            <header className="page-header">
+              <div>
+                <div className="eyebrow">提醒记录</div>
+                <h1>通知</h1>
+              </div>
+            </header>
+            {notifications.length === 0 ? (
+              <div className="empty-list">
+                <span className="empty-rule" />
+                <p>目前没有待处理的提醒。</p>
+              </div>
+            ) : (
+              <ul className="item-list">
+                {notifications.map((notice) => (
+                  <li className="item-row" key={notice.id}>
+                    <span className="notice-dot" />
+                    <button
+                      className="notice-link"
+                      aria-label={`打开提醒：${notice.itemTitle}`}
+                      onClick={() => openItem({ groupId: notice.groupId, itemId: notice.itemId })}
+                    >
+                      <span className="item-title">{notice.itemTitle}</span>
+                      <span className="item-meta">
+                        {notice.groupName} · 提醒于 {displayDate(notice.triggeredAt)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+        {!loading && view === 'settings' && (
+          <section className="global-page">
+            <header className="page-header">
+              <div>
+                <div className="eyebrow">应用偏好</div>
+                <h1>设置</h1>
+              </div>
+            </header>
+            <div className="settings-row">
+              <div>
+                <h2>登录时启动</h2>
+                <p>关闭窗口后，TaskHelper 仍会在后台处理提醒。</p>
+              </div>
+              <input
+                aria-label="登录时启动"
+                type="checkbox"
+                checked={settings.launchAtLogin}
+                onChange={(event) => void setLaunchAtLogin(event.target.checked)}
+              />
+            </div>
+            <div className="settings-note">
+              外观跟随 macOS 系统设置。清单数据只保存在这台 Mac
+              上。若未收到提醒，请在系统设置的“通知”中允许 TaskHelper；开发运行版需要签名后才能通过
+              macOS 通知服务。
+            </div>
+          </section>
+        )}
+      </main>
+
+      {dialog && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setDialog(null)
+          }}
+        >
+          {dialog.kind === 'group' && (
+            <form
+              className="dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="group-dialog-title"
+              onSubmit={(event) => void saveGroup(event)}
+            >
+              <h2 id="group-dialog-title">{dialog.group ? '重命名分组' : '新建分组'}</h2>
+              <label>
+                分组名称
+                <input
+                  autoFocus
+                  name="name"
+                  aria-label="分组名称"
+                  required
+                  maxLength={60}
+                  defaultValue={dialog.group?.name ?? ''}
+                />
+              </label>
+              {error && (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="dialog-actions">
+                <button type="button" className="quiet-button" onClick={() => setDialog(null)}>
+                  取消
+                </button>
+                <button className="primary-button" type="submit">
+                  保存分组
+                </button>
+              </div>
+            </form>
+          )}
+          {dialog.kind === 'item' && (
+            <form
+              className="dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="item-dialog-title"
+              onSubmit={(event) => void saveItem(event)}
+            >
+              <h2 id="item-dialog-title">{dialog.item ? '编辑事项' : '添加事项'}</h2>
+              <label>
+                事项名称
+                <input
+                  autoFocus
+                  name="title"
+                  aria-label="事项名称"
+                  required
+                  maxLength={160}
+                  defaultValue={dialog.item?.title ?? ''}
+                />
+              </label>
+              <label>
+                截止日期和时间
+                <input
+                  name="dueAt"
+                  aria-label="截止日期和时间"
+                  type="datetime-local"
+                  required
+                  defaultValue={dialog.item ? localDateTime(dialog.item.dueAt) : ''}
+                />
+              </label>
+              <label className="reminder-toggle">
+                <input
+                  type="checkbox"
+                  checked={reminderEnabled}
+                  onChange={(event) => setReminderEnabled(event.target.checked)}
+                />
+                设置提醒
+              </label>
+              {reminderEnabled && (
+                <label>
+                  提醒时间
+                  <input
+                    name="reminderAt"
+                    aria-label="提醒时间"
+                    type="datetime-local"
+                    required
+                    defaultValue={
+                      dialog.item?.reminderAt ? localDateTime(dialog.item.reminderAt) : ''
+                    }
+                  />
+                </label>
+              )}
+              {error && (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="dialog-actions">
+                <button type="button" className="quiet-button" onClick={() => setDialog(null)}>
+                  取消
+                </button>
+                <button className="primary-button" type="submit">
+                  保存事项
+                </button>
+              </div>
+            </form>
+          )}
+          {dialog.kind === 'delete-item' && (
+            <div
+              className="dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="delete-item-title"
+            >
+              <h2 id="delete-item-title">永久删除事项？</h2>
+              <p>“{dialog.item.title}”及其提醒记录将被删除。</p>
+              <div className="dialog-actions">
+                <button className="quiet-button" onClick={() => setDialog(null)}>
+                  取消
+                </button>
+                <button
+                  className="primary-button destructive-button"
+                  onClick={() => void removeItem(dialog.item)}
+                >
+                  确认删除
+                </button>
+              </div>
+            </div>
+          )}
+          {dialog.kind === 'delete-group' && (
+            <div
+              className="dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="delete-group-title"
+            >
+              <h2 id="delete-group-title">删除分组？</h2>
+              <p>只有没有事项的分组可以删除。分组“{dialog.group.name}”将被移除。</p>
+              <div className="dialog-actions">
+                <button className="quiet-button" onClick={() => setDialog(null)}>
+                  取消
+                </button>
+                <button
+                  className="primary-button destructive-button"
+                  onClick={() => void removeGroup(dialog.group)}
+                >
+                  确认删除
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

@@ -1,63 +1,102 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, Notification } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { createAppDatabase } from './database'
+import { registerTaskHelperIpcHandlers } from './ipc'
+import { createReminderScheduler } from './reminders'
+import { createReminderTargetDispatcher } from './reminder-targets'
 
-function createWindow(): void {
-  // 创建应用主窗口。
-  const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+let database: ReturnType<typeof createAppDatabase> | undefined
+let reminderScheduler: ReturnType<typeof createReminderScheduler> | undefined
+let mainWindow: BrowserWindow | null = null
+const reminderTargets = createReminderTargetDispatcher((windowId, target) => {
+  const window = BrowserWindow.fromId(windowId)
+  if (window && !window.isDestroyed()) window.webContents.send('reminders:open-item', target)
+})
+
+function createWindow(): BrowserWindow {
+  const window = new BrowserWindow({
+    width: 1040,
+    height: 720,
+    minWidth: 760,
+    minHeight: 560,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      sandbox: true
     }
   })
-
-  mainWindow.on('ready-to-show', () => {
-    mainWindow.show()
+  mainWindow = window
+  window.on('ready-to-show', () => window.show())
+  window.on('closed', () => {
+    reminderTargets.forget(window.webContents.id)
+    if (mainWindow === window) mainWindow = null
   })
-
-  mainWindow.webContents.setWindowOpenHandler((details) => {
+  window.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
     return { action: 'deny' }
   })
 
-  // 开发时加载 Vite 地址，生产时加载打包后的页面。
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+    window.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    window.loadFile(join(__dirname, '../renderer/index.html'))
   }
+  return window
 }
 
-// Electron 初始化完成后创建应用窗口。
+function openReminderTarget(target: { groupId: string; itemId: string }): void {
+  const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : createWindow()
+  window.show()
+  window.focus()
+  reminderTargets.enqueue(window.webContents.id, target)
+}
+
 app.whenReady().then(() => {
-  // 设置 Windows 通知使用的应用标识。
   electronApp.setAppUserModelId('com.taskhelper.app')
-
-  // 开发环境允许 F12 打开开发者工具；生产环境忽略刷新快捷键。
-  app.on('browser-window-created', (_, window) => {
-    optimizer.watchWindowShortcuts(window)
+  app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
+  ipcMain.on('reminders:renderer-ready', (event) => reminderTargets.markReady(event.sender.id))
+  database = createAppDatabase(join(app.getPath('userData'), 'taskhelper.sqlite'))
+  reminderScheduler = createReminderScheduler(database, (notice) => {
+    if (!Notification.isSupported()) return
+    const notification = new Notification({
+      title: notice.itemTitle,
+      body: `${notice.groupName} · 截止 ${new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(notice.triggeredAt))}`
+    })
+    notification.on('failed', (_event, reason) => console.error('系统通知发送失败：', reason))
+    notification.on('click', () =>
+      openReminderTarget({ groupId: notice.groupId, itemId: notice.itemId })
+    )
+    notification.show()
   })
-
-  // 脚手架 IPC 连通性占位，业务接口将在后续阶段替换。
-  ipcMain.on('ping', () => console.log('pong'))
-
+  registerTaskHelperIpcHandlers(ipcMain, database, {
+    reminderScheduler,
+    launchAtLogin: {
+      get: () => app.getLoginItemSettings().openAtLogin,
+      set: (enabled) => {
+        app.setLoginItemSettings({ openAtLogin: enabled })
+        return app.getLoginItemSettings().openAtLogin
+      }
+    }
+  })
+  reminderScheduler.start()
   createWindow()
 
-  app.on('activate', function () {
-    // 用户点击 Dock 图标且没有窗口时重新创建主窗口。
+  app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
 
-// macOS 关闭所有窗口后仍保持应用运行，用户可通过 Dock 重新打开。
+app.on('will-quit', () => {
+  reminderScheduler?.stop()
+  reminderScheduler = undefined
+  database?.close()
+  database = undefined
+})
+
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit()
-  }
+  if (process.platform !== 'darwin') app.quit()
 })

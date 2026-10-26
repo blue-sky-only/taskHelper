@@ -42,6 +42,17 @@ describe('分组管理', () => {
     })
   })
 
+  it('拒绝缺少分组编号的改名或删除请求', () => {
+    expect(groups.rename({ id: '', name: '新名称' })).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION' }
+    })
+    expect(groups.delete({ id: '' })).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION' }
+    })
+  })
+
   it('更新已存在分组的名称', () => {
     const created = groups.create({ name: '工作' })
     if (!created.ok) throw new Error('有效分组名称应创建成功')

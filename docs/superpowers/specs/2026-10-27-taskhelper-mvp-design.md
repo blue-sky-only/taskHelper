@@ -50,65 +50,79 @@ TaskHelper 的完整需求包含临时清单、附件任务、资料目录、子
 ```ts
 interface TaskHelperApi {
   groups: {
-    list(): Promise<Result<Group[]>>;
-    create(input: { name: string }): Promise<Result<Group>>;
-    rename(input: { id: string; name: string }): Promise<Result<Group>>;
-    delete(input: { id: string }): Promise<Result<void>>;
-  };
+    list(): Promise<Result<Group[]>>
+    create(input: { name: string }): Promise<Result<Group>>
+    rename(input: { id: string; name: string }): Promise<Result<Group>>
+    delete(input: { id: string }): Promise<Result<void>>
+  }
   temporaryItems: {
-    list(input: { groupId: string }): Promise<Result<TemporaryItem[]>>;
-    create(input: TemporaryItemInput): Promise<Result<TemporaryItem>>;
-    update(input: { id: string; title: string; dueAt: string; reminderAt: string | null }): Promise<Result<TemporaryItem>>;
-    delete(input: { id: string }): Promise<Result<void>>;
-    setCompleted(input: { id: string; completed: boolean }): Promise<Result<TemporaryItem>>;
-  };
+    list(input: { groupId: string }): Promise<Result<TemporaryItem[]>>
+    create(input: TemporaryItemInput): Promise<Result<TemporaryItem>>
+    update(input: {
+      id: string
+      title: string
+      dueAt: string
+      reminderAt: string | null
+    }): Promise<Result<TemporaryItem>>
+    delete(input: { id: string }): Promise<Result<void>>
+    setCompleted(input: { id: string; completed: boolean }): Promise<Result<TemporaryItem>>
+  }
   archives: {
-    listTemporary(input?: { groupId?: string }): Promise<Result<TemporaryItem[]>>;
-    restoreTemporary(input: { id: string }): Promise<Result<TemporaryItem>>;
-  };
+    listTemporary(input?: { groupId?: string }): Promise<Result<TemporaryItem[]>>
+    restoreTemporary(input: { id: string }): Promise<Result<TemporaryItem>>
+  }
   reminders: {
-    listNotifications(): Promise<Result<ReminderNotification[]>>;
-  };
+    listNotifications(): Promise<Result<ReminderNotification[]>>
+    onOpenItem(listener: (target: ReminderOpenTarget) => void): () => void
+  }
   settings: {
-    get(): Promise<Result<AppSettings>>;
-    setLaunchAtLogin(input: { enabled: boolean }): Promise<Result<AppSettings>>;
-  };
+    get(): Promise<Result<AppSettings>>
+    setLaunchAtLogin(input: { enabled: boolean }): Promise<Result<AppSettings>>
+    setLastSelectedGroup(input: { groupId: string | null }): Promise<Result<AppSettings>>
+  }
 }
 
 interface TemporaryItemInput {
-  groupId: string;
-  title: string;
-  dueAt: string; // ISO 8601
-  reminderAt: string | null; // ISO 8601 或 null
+  groupId: string
+  title: string
+  dueAt: string // ISO 8601
+  reminderAt: string | null // ISO 8601 或 null
 }
 
 interface Group {
-  id: string;
-  name: string;
-  createdAt: string;
-  updatedAt: string;
+  id: string
+  name: string
+  createdAt: string
+  updatedAt: string
 }
 
 interface TemporaryItem extends TemporaryItemInput {
-  id: string;
-  completedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
+  id: string
+  completedAt: string | null
+  createdAt: string
+  updatedAt: string
 }
 
 interface ReminderNotification {
-  id: string;
-  itemId: string;
-  triggeredAt: string;
+  id: string
+  itemId: string
+  triggeredAt: string
+  groupId: string
+  groupName: string
+  itemTitle: string
+}
+
+interface ReminderOpenTarget {
+  groupId: string
+  itemId: string
 }
 
 interface AppSettings {
-  launchAtLogin: boolean;
+  launchAtLogin: boolean
+  lastSelectedGroupId: string | null
 }
 
-type Result<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: { code: string; message: string } };
+type Result<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } }
 ```
 
 主进程校验必填名称、截止时间、分组存在性和分组删除约束。错误通过稳定错误码返回；界面使用中文提示。`GROUP_NOT_EMPTY`、`NOT_FOUND`、`VALIDATION` 和 `INTERNAL` 是首批错误码。删除事项前由界面确认，主进程执行永久删除。分组删除只允许该组没有任何事项。
@@ -121,8 +135,11 @@ type Result<T> =
 - 完成事项写入完成时间，仍出现在清单，并作为归档视图的成员；恢复会清空完成时间。
 - 完成事项前的待发送提醒会取消；触发后的通知记录保留，直到事项完成后随同完成操作一并移除。
 - 删除事项同时删除其待处理提醒和应用内通知记录；点击系统或应用内通知会打开对应分组和事项。
+- macOS 系统通知受系统授权与应用签名状态影响；通知发送失败时需要引导用户检查系统通知设置，开发运行版需签名后验证。
+- 系统通知点击目标通过主进程到 renderer 的就绪握手分发；窗口重建时若 renderer 尚未注册监听，主进程暂存目标并在监听注册后发送。
 - 提醒调度状态持久化。应用启动时检查已过提醒时间、尚未完成且没有触发记录的事项，补发一次并持久化触发记录，避免后续重复。
 - 关闭主窗口不退出应用；从 Dock 重新打开窗口。开机启动由 macOS 设置开关控制。应用退出时停止调度，启动时重新加载待处理提醒。
+- 应用启动时回到上次打开的分组；上次分组已删除时打开第一个现存分组。
 - 主页面包含分组导航和分组临时清单；全局入口包含临时事项归档、通知和设置。设置首版只提供开机启动，外观跟随系统。
 
 ## 验收与测试

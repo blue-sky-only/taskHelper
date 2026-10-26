@@ -1,0 +1,121 @@
+export type ApiResult<T> =
+  { ok: true; data: T } | { ok: false; error: { code: string; message: string } }
+
+export interface Group {
+  id: string
+  name: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface TemporaryItemInput {
+  groupId: string
+  title: string
+  dueAt: string
+  reminderAt: string | null
+}
+
+export interface TemporaryItem extends TemporaryItemInput {
+  id: string
+  completedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ReminderNotification {
+  id: string
+  itemId: string
+  triggeredAt: string
+  groupId: string
+  groupName: string
+  itemTitle: string
+}
+
+export interface AppSettings {
+  launchAtLogin: boolean
+  lastSelectedGroupId: string | null
+}
+
+export interface ReminderOpenTarget {
+  groupId: string
+  itemId: string
+}
+
+export interface TaskHelperApi {
+  groups: {
+    list(): Promise<ApiResult<Group[]>>
+    create(input: { name: string }): Promise<ApiResult<Group>>
+    rename(input: { id: string; name: string }): Promise<ApiResult<Group>>
+    delete(input: { id: string }): Promise<ApiResult<void>>
+  }
+  temporaryItems: {
+    list(input: { groupId: string }): Promise<ApiResult<TemporaryItem[]>>
+    create(input: TemporaryItemInput): Promise<ApiResult<TemporaryItem>>
+    update(input: {
+      id: string
+      title: string
+      dueAt: string
+      reminderAt: string | null
+    }): Promise<ApiResult<TemporaryItem>>
+    delete(input: { id: string }): Promise<ApiResult<void>>
+    setCompleted(input: { id: string; completed: boolean }): Promise<ApiResult<TemporaryItem>>
+  }
+  archives: {
+    listTemporary(input?: { groupId?: string }): Promise<ApiResult<TemporaryItem[]>>
+    restoreTemporary(input: { id: string }): Promise<ApiResult<TemporaryItem>>
+  }
+  reminders: {
+    listNotifications(): Promise<ApiResult<ReminderNotification[]>>
+    onOpenItem(listener: (target: ReminderOpenTarget) => void): () => void
+  }
+  settings: {
+    get(): Promise<ApiResult<AppSettings>>
+    setLaunchAtLogin(input: { enabled: boolean }): Promise<ApiResult<AppSettings>>
+    setLastSelectedGroup(input: { groupId: string | null }): Promise<ApiResult<AppSettings>>
+  }
+}
+
+export type IpcInvoke = (channel: string, ...args: unknown[]) => Promise<unknown>
+export type IpcSubscribe = (listener: (target: ReminderOpenTarget) => void) => () => void
+
+export function createTaskHelperApi(
+  invoke: IpcInvoke,
+  subscribe: IpcSubscribe = () => () => undefined
+): TaskHelperApi {
+  return {
+    groups: {
+      list: () => invoke('groups:list') as Promise<ApiResult<Group[]>>,
+      create: (input) => invoke('groups:create', input) as Promise<ApiResult<Group>>,
+      rename: (input) => invoke('groups:rename', input) as Promise<ApiResult<Group>>,
+      delete: (input) => invoke('groups:delete', input) as Promise<ApiResult<void>>
+    },
+    temporaryItems: {
+      list: (input) => invoke('temporary-items:list', input) as Promise<ApiResult<TemporaryItem[]>>,
+      create: (input) =>
+        invoke('temporary-items:create', input) as Promise<ApiResult<TemporaryItem>>,
+      update: (input) =>
+        invoke('temporary-items:update', input) as Promise<ApiResult<TemporaryItem>>,
+      delete: (input) => invoke('temporary-items:delete', input) as Promise<ApiResult<void>>,
+      setCompleted: (input) =>
+        invoke('temporary-items:set-completed', input) as Promise<ApiResult<TemporaryItem>>
+    },
+    archives: {
+      listTemporary: (input) =>
+        invoke('archives:temporary:list', input) as Promise<ApiResult<TemporaryItem[]>>,
+      restoreTemporary: (input) =>
+        invoke('archives:temporary:restore', input) as Promise<ApiResult<TemporaryItem>>
+    },
+    reminders: {
+      listNotifications: () =>
+        invoke('reminders:notifications:list') as Promise<ApiResult<ReminderNotification[]>>,
+      onOpenItem: (listener) => subscribe(listener)
+    },
+    settings: {
+      get: () => invoke('settings:get') as Promise<ApiResult<AppSettings>>,
+      setLaunchAtLogin: (input) =>
+        invoke('settings:launch-at-login:set', input) as Promise<ApiResult<AppSettings>>,
+      setLastSelectedGroup: (input) =>
+        invoke('settings:last-selected-group:set', input) as Promise<ApiResult<AppSettings>>
+    }
+  }
+}
