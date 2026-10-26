@@ -181,6 +181,27 @@ export function registerTaskHelperIpcHandlers(
       return { ok: false, error: { code: 'INTERNAL', message: '无法添加所选资料。' } }
     }
   })
+  ipcMain.handle('files:add-to-task', async (_event, input) => {
+    const taskId = input?.taskId
+    const paths = input?.paths
+    if (
+      typeof taskId !== 'string' ||
+      !taskId.trim() ||
+      !Array.isArray(paths) ||
+      paths.length === 0 ||
+      paths.some((path: unknown) => typeof path !== 'string' || !path.trim())
+    ) {
+      return { ok: false, error: { code: 'VALIDATION', message: '请选择要添加的本机文件。' } }
+    }
+    try {
+      const result = await attachmentStorage.addFilesToTask({ taskId, paths })
+      if (!result.ok) return result
+      const response = { ok: true as const, data: { ...result.data, canceled: false } }
+      return result.data.added.length > 0 ? syncTaskMarkdown(response, taskId) : response
+    } catch {
+      return { ok: false, error: { code: 'INTERNAL', message: '无法添加所选资料。' } }
+    }
+  })
   ipcMain.handle('files:list', (_event, input) =>
     attachmentStorage.list((input ?? {}) as { taskId: string })
   )

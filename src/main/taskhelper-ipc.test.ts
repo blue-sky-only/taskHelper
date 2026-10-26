@@ -250,4 +250,64 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     expect(openedPaths[0]).toContain('客户要求.jpg')
     expect(revealedPaths).toEqual([task.data.folderPath])
   })
+
+  it('通过 preload 接收拖放文件路径并同步附件任务说明', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
+    } as unknown as Pick<IpcMain, 'handle'>
+    temporaryDirectory = mkdtempSync(join(tmpdir(), 'taskhelper-drop-ipc-'))
+    const rootPath = join(temporaryDirectory, '附件')
+    const sourcePath = join(temporaryDirectory, '补充说明.pdf')
+    mkdirSync(rootPath)
+    writeFileSync(sourcePath, 'PDF 内容')
+    registerTaskHelperIpcHandlers(ipcMain, database, {
+      attachmentFiles: {
+        chooseRootDirectory: async () => rootPath,
+        chooseFiles: async () => null,
+        openPath: async () => '',
+        showItemInFolder: () => undefined
+      }
+    })
+    const api = createTaskHelperApi(
+      async (channel, ...args) => {
+        const handler = handlers.get(channel)
+        if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
+        return handler({}, ...args)
+      },
+      undefined,
+      undefined,
+      () => sourcePath
+    )
+    const group = await api.groups.create({ name: '拖放测试' })
+    if (!group.ok) throw new Error('分组应创建成功')
+    expect(await api.files.chooseRootDirectory()).toMatchObject({
+      ok: true,
+      data: { attachmentRootDirectory: rootPath }
+    })
+    const task = await api.attachmentTasks.create({
+      groupId: group.data.id,
+      title: '拖放任务',
+      introduction: '',
+      content: '',
+      dueAt: '2026-11-03T10:00:00.000Z',
+      reminderAt: null
+    })
+    if (!task.ok) throw new Error('附件任务应创建成功')
+
+    const added = await api.files.addDroppedToTask({
+      taskId: task.data.id,
+      files: [new File(['PDF 内容'], '补充说明.pdf')]
+    })
+
+    expect(added).toMatchObject({
+      ok: true,
+      data: { canceled: false, added: [{ fileName: '补充说明.pdf' }], failed: [] }
+    })
+    expect(readFileSync(join(task.data.folderPath, '任务说明.md'), 'utf8')).toContain(
+      '[补充说明.pdf](files/补充说明.pdf)'
+    )
+  })
 })

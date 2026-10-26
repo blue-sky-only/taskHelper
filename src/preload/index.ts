@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { createTaskHelperApi } from '../shared/api'
 
 const taskHelper = createTaskHelperApi(
@@ -16,7 +16,8 @@ const taskHelper = createTaskHelperApi(
     const handler = (): void => listener()
     ipcRenderer.on('reminders:notifications-changed', handler)
     return () => ipcRenderer.removeListener('reminders:notifications-changed', handler)
-  }
+  },
+  (file) => webUtils.getPathForFile(file)
 )
 
 contextBridge.exposeInMainWorld('taskHelper', taskHelper)

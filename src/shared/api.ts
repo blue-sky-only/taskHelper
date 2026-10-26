@@ -138,6 +138,7 @@ export interface TaskHelperApi {
   files: {
     chooseRootDirectory(): Promise<ApiResult<AppSettings>>
     chooseAndAddToTask(input: { taskId: string }): Promise<ApiResult<FileImportResult>>
+    addDroppedToTask(input: { taskId: string; files: File[] }): Promise<ApiResult<FileImportResult>>
     list(input: { taskId: string }): Promise<ApiResult<Attachment[]>>
     previewImage(input: { id: string }): Promise<ApiResult<{ dataUrl: string }>>
     open(input: { id: string }): Promise<ApiResult<void>>
@@ -162,12 +163,32 @@ export interface TaskHelperApi {
 export type IpcInvoke = (channel: string, ...args: unknown[]) => Promise<unknown>
 export type IpcSubscribe = (listener: (target: ReminderOpenTarget) => void) => () => void
 export type IpcVoidSubscribe = (listener: () => void) => () => void
+export type IpcFilePathGetter = (file: File) => string
 
 export function createTaskHelperApi(
   invoke: IpcInvoke,
   subscribe: IpcSubscribe = () => () => undefined,
-  subscribeNotifications: IpcVoidSubscribe = () => () => undefined
+  subscribeNotifications: IpcVoidSubscribe = () => () => undefined,
+  getFilePath: IpcFilePathGetter = () => ''
 ): TaskHelperApi {
+  async function addDroppedFiles(input: {
+    taskId: string
+    files: File[]
+  }): Promise<ApiResult<FileImportResult>> {
+    try {
+      const paths = input.files.map(getFilePath)
+      if (!input.taskId.trim() || paths.length === 0 || paths.some((path) => !path.trim())) {
+        return { ok: false, error: { code: 'VALIDATION', message: '请选择要添加的本机文件。' } }
+      }
+      return (await invoke('files:add-to-task', {
+        taskId: input.taskId,
+        paths
+      })) as ApiResult<FileImportResult>
+    } catch {
+      return { ok: false, error: { code: 'VALIDATION', message: '无法读取所选文件的本机路径。' } }
+    }
+  }
+
   return {
     groups: {
       list: () => invoke('groups:list') as Promise<ApiResult<Group[]>>,
@@ -213,6 +234,7 @@ export function createTaskHelperApi(
         invoke('files:choose-root-directory') as Promise<ApiResult<AppSettings>>,
       chooseAndAddToTask: (input) =>
         invoke('files:choose-and-add-to-task', input) as Promise<ApiResult<FileImportResult>>,
+      addDroppedToTask: addDroppedFiles,
       list: (input) => invoke('files:list', input) as Promise<ApiResult<Attachment[]>>,
       previewImage: (input) =>
         invoke('files:preview-image', input) as Promise<ApiResult<{ dataUrl: string }>>,

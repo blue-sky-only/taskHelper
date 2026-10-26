@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -89,6 +89,10 @@ function makeApi(overrides: Record<string, unknown> = {}): {
         data: { launchAtLogin: false, lastSelectedGroupId: null, attachmentRootDirectory: '/tmp' }
       })),
       chooseAndAddToTask: vi.fn(async () => ({
+        ok: true,
+        data: { canceled: false, added: [] as Attachment[], failed: [] }
+      })),
+      addDroppedToTask: vi.fn(async () => ({
         ok: true,
         data: { canceled: false, added: [] as Attachment[], failed: [] }
       })),
@@ -201,6 +205,50 @@ describe('TaskHelper 主界面', () => {
     await user.click(screen.getByRole('button', { name: '打开任务文件夹' }))
 
     expect(api.files.openTaskFolder).toHaveBeenCalledWith({ taskId: attachmentTask.id })
+  })
+
+  it('可将拖入的文件复制到当前附件任务', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    const file = new File(['资料'], '客户简报.pdf', { type: 'application/pdf' })
+    render(<App />)
+    await user.click(
+      await screen.findByRole('button', { name: `打开附件任务：${attachmentTask.title}` })
+    )
+    const materials = await screen.findByRole('region', { name: '资料' })
+
+    fireEvent.drop(materials, { dataTransfer: { files: [file] } })
+
+    await waitFor(() =>
+      expect(api.files.addDroppedToTask).toHaveBeenCalledWith({
+        taskId: attachmentTask.id,
+        files: [file]
+      })
+    )
+  })
+
+  it('可将粘贴的文件复制到当前附件任务', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    const file = new File(['图片'], '参考图.png', { type: 'image/png' })
+    render(<App />)
+    await user.click(
+      await screen.findByRole('button', { name: `打开附件任务：${attachmentTask.title}` })
+    )
+    const materials = screen.getByRole('region', { name: '资料' })
+
+    const pasteEvent = new Event('paste', { bubbles: true })
+    Object.defineProperty(pasteEvent, 'clipboardData', { value: { files: [file] } })
+    fireEvent(materials, pasteEvent)
+
+    await waitFor(() =>
+      expect(api.files.addDroppedToTask).toHaveBeenCalledWith({
+        taskId: attachmentTask.id,
+        files: [file]
+      })
+    )
   })
 
   it('没有分组时引导创建，并在创建后打开空清单', async () => {

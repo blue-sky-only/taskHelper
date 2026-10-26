@@ -476,6 +476,20 @@ h1 {
   padding-bottom: 18px;
   border-bottom: 1px solid var(--line);
 }
+.file-drop-zone {
+  padding: 12px;
+  border-radius: 10px;
+  transition: background-color 120ms ease;
+}
+.file-drop-zone.is-drop-active {
+  outline: 1px dashed var(--accent);
+  background: var(--accent-soft);
+}
+.file-drop-hint {
+  margin: 10px 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
 .detail-section h2 {
   margin: 0;
   font-size: 15px;

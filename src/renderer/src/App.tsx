@@ -50,6 +50,7 @@ function App(): React.JSX.Element {
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({})
   const [archives, setArchives] = useState<TemporaryItem[]>([])
   const [attachmentArchives, setAttachmentArchives] = useState<AttachmentTask[]>([])
+  const [fileDropActive, setFileDropActive] = useState(false)
   const [notifications, setNotifications] = useState<ReminderNotification[]>([])
   const [archiveGroupId, setArchiveGroupId] = useState('')
   const [archiveKind, setArchiveKind] = useState<ArchiveKind>('temporary')
@@ -455,6 +456,18 @@ function App(): React.JSX.Element {
       return
     }
     if (result.data.canceled) return
+    const failedMessage = result.data.failed.map((failure) => `${failure.path}：${failure.message}`)
+    setError(failedMessage.join('；'))
+    await loadAttachmentDetails(taskId)
+  }
+
+  async function addDroppedTaskFiles(taskId: string, files: File[]): Promise<void> {
+    if (files.length === 0) return
+    const result = await api.files.addDroppedToTask({ taskId, files })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
     const failedMessage = result.data.failed.map((failure) => `${failure.path}：${failure.message}`)
     setError(failedMessage.join('；'))
     await loadAttachmentDetails(taskId)
@@ -912,7 +925,34 @@ function App(): React.JSX.Element {
                 </ul>
               )}
             </section>
-            <section className="detail-section" aria-label="资料">
+            <section
+              className={`detail-section file-drop-zone ${fileDropActive ? 'is-drop-active' : ''}`}
+              aria-label="资料"
+              onDragOver={(event) => {
+                if (event.dataTransfer.types.includes('Files')) {
+                  event.preventDefault()
+                  setFileDropActive(true)
+                }
+              }}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                  setFileDropActive(false)
+              }}
+              onDrop={(event) => {
+                event.preventDefault()
+                setFileDropActive(false)
+                void addDroppedTaskFiles(
+                  selectedAttachmentTask.id,
+                  Array.from(event.dataTransfer.files)
+                )
+              }}
+              onPaste={(event) => {
+                const files = Array.from(event.clipboardData.files)
+                if (files.length === 0) return
+                event.preventDefault()
+                void addDroppedTaskFiles(selectedAttachmentTask.id, files)
+              }}
+            >
               <div className="detail-section-heading">
                 <div>
                   <h2>资料</h2>
@@ -925,6 +965,9 @@ function App(): React.JSX.Element {
                   ＋ 添加资料
                 </button>
               </div>
+              <p className="file-drop-hint" aria-live="polite">
+                {fileDropActive ? '松开鼠标以添加资料' : '可将文件拖放到此处，或复制后粘贴'}
+              </p>
               {taskAttachments.length === 0 ? (
                 <p className="detail-empty">暂无资料</p>
               ) : (

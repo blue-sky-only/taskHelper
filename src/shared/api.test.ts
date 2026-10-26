@@ -42,4 +42,37 @@ describe('preload 提醒事件接口', () => {
     removeListener()
     expect(unsubscribe).toHaveBeenCalledOnce()
   })
+
+  it('通过 preload 将拖入文件解析为本机路径后交给主进程', async () => {
+    const invoke = vi.fn(async () => ({
+      ok: true as const,
+      data: { canceled: false, added: [], failed: [] }
+    }))
+    const file = new File(['资料'], '设计稿.pdf')
+    const api = createTaskHelperApi(invoke, undefined, undefined, (input) => `/tmp/${input.name}`)
+
+    await expect(
+      api.files.addDroppedToTask({ taskId: 'task-1', files: [file] })
+    ).resolves.toMatchObject({
+      ok: true,
+      data: { canceled: false }
+    })
+    expect(invoke).toHaveBeenCalledWith('files:add-to-task', {
+      taskId: 'task-1',
+      paths: ['/tmp/设计稿.pdf']
+    })
+  })
+
+  it('本机文件路径不可读取时不调用主进程文件接口', async () => {
+    const invoke = vi.fn()
+    const api = createTaskHelperApi(invoke)
+
+    await expect(
+      api.files.addDroppedToTask({ taskId: 'task-1', files: [new File([], '资料.txt')] })
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION' }
+    })
+    expect(invoke).not.toHaveBeenCalled()
+  })
 })
