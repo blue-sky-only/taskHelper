@@ -102,6 +102,29 @@ export interface TaskHelperApi {
     delete(input: { id: string }): Promise<ApiResult<void>>
     setCompleted(input: { id: string; completed: boolean }): Promise<ApiResult<TemporaryItem>>
   }
+  attachmentTasks: {
+    list(input: {
+      groupId: string
+      includeArchived?: boolean
+    }): Promise<ApiResult<AttachmentTask[]>>
+    get(input: { id: string }): Promise<ApiResult<AttachmentTask>>
+    create(input: AttachmentTaskInput): Promise<ApiResult<AttachmentTask>>
+    update(
+      input: Omit<AttachmentTaskInput, 'groupId'> & { id: string }
+    ): Promise<ApiResult<AttachmentTask>>
+    setCompleted(input: { id: string; completed: boolean }): Promise<ApiResult<AttachmentTask>>
+    archive(input: { id: string }): Promise<ApiResult<AttachmentTask>>
+    restore(input: { id: string }): Promise<ApiResult<AttachmentTask>>
+  }
+  subtasks: {
+    list(input: { taskId: string }): Promise<ApiResult<AttachmentSubtask[]>>
+    create(input: AttachmentSubtaskInput): Promise<ApiResult<AttachmentSubtask>>
+    update(
+      input: Omit<AttachmentSubtaskInput, 'taskId'> & { id: string }
+    ): Promise<ApiResult<AttachmentSubtask>>
+    setCompleted(input: { id: string; completed: boolean }): Promise<ApiResult<AttachmentSubtask>>
+    delete(input: { id: string }): Promise<ApiResult<void>>
+  }
   archives: {
     listTemporary(input?: { groupId?: string }): Promise<ApiResult<TemporaryItem[]>>
     restoreTemporary(input: { id: string }): Promise<ApiResult<TemporaryItem>>
@@ -144,6 +167,29 @@ export function createTaskHelperApi(
       delete: (input) => invoke('temporary-items:delete', input) as Promise<ApiResult<void>>,
       setCompleted: (input) =>
         invoke('temporary-items:set-completed', input) as Promise<ApiResult<TemporaryItem>>
+    },
+    attachmentTasks: {
+      list: (input) =>
+        invoke('attachment-tasks:list', input) as Promise<ApiResult<AttachmentTask[]>>,
+      get: (input) => invoke('attachment-tasks:get', input) as Promise<ApiResult<AttachmentTask>>,
+      create: (input) =>
+        invoke('attachment-tasks:create', input) as Promise<ApiResult<AttachmentTask>>,
+      update: (input) =>
+        invoke('attachment-tasks:update', input) as Promise<ApiResult<AttachmentTask>>,
+      setCompleted: (input) =>
+        invoke('attachment-tasks:set-completed', input) as Promise<ApiResult<AttachmentTask>>,
+      archive: (input) =>
+        invoke('attachment-tasks:archive', input) as Promise<ApiResult<AttachmentTask>>,
+      restore: (input) =>
+        invoke('attachment-tasks:restore', input) as Promise<ApiResult<AttachmentTask>>
+    },
+    subtasks: {
+      list: (input) => invoke('subtasks:list', input) as Promise<ApiResult<AttachmentSubtask[]>>,
+      create: (input) => invoke('subtasks:create', input) as Promise<ApiResult<AttachmentSubtask>>,
+      update: (input) => invoke('subtasks:update', input) as Promise<ApiResult<AttachmentSubtask>>,
+      setCompleted: (input) =>
+        invoke('subtasks:set-completed', input) as Promise<ApiResult<AttachmentSubtask>>,
+      delete: (input) => invoke('subtasks:delete', input) as Promise<ApiResult<void>>
     },
     archives: {
       listTemporary: (input) =>

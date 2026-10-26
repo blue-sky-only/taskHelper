@@ -1,6 +1,7 @@
 import type { IpcMain } from 'electron'
 import type Database from 'better-sqlite3'
 import { createArchiveService } from '../archives'
+import { createAttachmentWorkflow } from '../attachment-workflow'
 import { createGroupService } from '../groups'
 import { createReminderService, type ReminderScheduler } from '../reminders'
 import { createSettingsService } from '../settings'
@@ -24,6 +25,7 @@ export function registerTaskHelperIpcHandlers(
   const archives = createArchiveService(database)
   const reminders = createReminderService(database)
   const settings = createSettingsService(database)
+  const attachmentWorkflow = createAttachmentWorkflow(database)
 
   ipcMain.handle('temporary-items:list', (_event, input) =>
     items.list((input ?? {}) as { groupId: string })
@@ -48,6 +50,46 @@ export function registerTaskHelperIpcHandlers(
     if (result.ok) integrations.reminderScheduler?.refresh()
     return result
   })
+  ipcMain.handle('attachment-tasks:list', (_event, input) =>
+    attachmentWorkflow.list((input ?? {}) as { groupId: string; includeArchived?: boolean })
+  )
+  ipcMain.handle('attachment-tasks:get', (_event, input) =>
+    attachmentWorkflow.get((input ?? {}) as { id: string })
+  )
+  ipcMain.handle('attachment-tasks:create', (_event, input) =>
+    attachmentWorkflow.create((input ?? {}) as Parameters<typeof attachmentWorkflow.create>[0])
+  )
+  ipcMain.handle('attachment-tasks:update', (_event, input) =>
+    attachmentWorkflow.update((input ?? {}) as Parameters<typeof attachmentWorkflow.update>[0])
+  )
+  ipcMain.handle('attachment-tasks:set-completed', (_event, input) =>
+    attachmentWorkflow.setCompleted((input ?? {}) as { id: string; completed: boolean })
+  )
+  ipcMain.handle('attachment-tasks:archive', (_event, input) =>
+    attachmentWorkflow.archive((input ?? {}) as { id: string })
+  )
+  ipcMain.handle('attachment-tasks:restore', (_event, input) =>
+    attachmentWorkflow.restore((input ?? {}) as { id: string })
+  )
+  ipcMain.handle('subtasks:list', (_event, input) =>
+    attachmentWorkflow.subtasks.list((input ?? {}) as { taskId: string })
+  )
+  ipcMain.handle('subtasks:create', (_event, input) =>
+    attachmentWorkflow.subtasks.create(
+      (input ?? {}) as Parameters<typeof attachmentWorkflow.subtasks.create>[0]
+    )
+  )
+  ipcMain.handle('subtasks:update', (_event, input) =>
+    attachmentWorkflow.subtasks.update(
+      (input ?? {}) as Parameters<typeof attachmentWorkflow.subtasks.update>[0]
+    )
+  )
+  ipcMain.handle('subtasks:set-completed', (_event, input) =>
+    attachmentWorkflow.subtasks.setCompleted((input ?? {}) as { id: string; completed: boolean })
+  )
+  ipcMain.handle('subtasks:delete', (_event, input) =>
+    attachmentWorkflow.subtasks.delete((input ?? {}) as { id: string })
+  )
   ipcMain.handle('archives:temporary:list', (_event, input) =>
     archives.listTemporary(input as { groupId?: string } | undefined)
   )

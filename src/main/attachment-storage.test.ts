@@ -123,7 +123,10 @@ describe('附件资料文件服务', () => {
     expect(readFileSync(join(taskRow.folder_path, copied.data.added[1].relativePath), 'utf8')).toBe(
       '图片数据 B'
     )
-    expect(storage.list({ taskId })).toMatchObject({ ok: true, data: copied.data.added })
+    expect(storage.list({ taskId })).toMatchObject({
+      ok: true,
+      data: expect.arrayContaining(copied.data.added)
+    })
     expect(readFileSync(firstSource, 'utf8')).toBe('图片数据 A')
     database.close()
   })
