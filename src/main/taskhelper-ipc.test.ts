@@ -185,7 +185,7 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     temporaryDirectory = mkdtempSync(join(tmpdir(), 'taskhelper-files-ipc-'))
     const rootPath = join(temporaryDirectory, '资料')
     mkdirSync(rootPath)
-    const sourcePath = join(temporaryDirectory, '客户要求.txt')
+    const sourcePath = join(temporaryDirectory, '客户要求.jpg')
     writeFileSync(sourcePath, '原始内容')
     const openedPaths: string[] = []
     const revealedPaths: string[] = []
@@ -223,11 +223,15 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     const imported = await api.files.chooseAndAddToTask({ taskId: task.data.id })
     expect(imported).toMatchObject({
       ok: true,
-      data: { canceled: false, added: [{ fileName: '客户要求.txt' }], failed: [] }
+      data: { canceled: false, added: [{ fileName: '客户要求.jpg' }], failed: [] }
     })
     const attachments = await api.files.list({ taskId: task.data.id })
-    expect(attachments).toMatchObject({ ok: true, data: [{ fileName: '客户要求.txt' }] })
+    expect(attachments).toMatchObject({ ok: true, data: [{ fileName: '客户要求.jpg' }] })
     if (!attachments.ok) throw new Error('任务资料列表应读取成功')
+    expect(await api.files.previewImage({ id: attachments.data[0].id })).toMatchObject({
+      ok: true,
+      data: { dataUrl: `data:image/jpeg;base64,${Buffer.from('原始内容').toString('base64')}` }
+    })
     expect(await api.files.open({ id: attachments.data[0].id })).toEqual({
       ok: true,
       data: undefined
@@ -237,7 +241,7 @@ describe('TaskHelper preload 与主进程业务接口', () => {
       data: undefined
     })
     expect(openedPaths).toHaveLength(1)
-    expect(openedPaths[0]).toContain('客户要求.txt')
+    expect(openedPaths[0]).toContain('客户要求.jpg')
     expect(revealedPaths).toEqual([task.data.folderPath])
   })
 })

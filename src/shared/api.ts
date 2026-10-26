@@ -135,6 +135,7 @@ export interface TaskHelperApi {
     chooseRootDirectory(): Promise<ApiResult<AppSettings>>
     chooseAndAddToTask(input: { taskId: string }): Promise<ApiResult<FileImportResult>>
     list(input: { taskId: string }): Promise<ApiResult<Attachment[]>>
+    previewImage(input: { id: string }): Promise<ApiResult<{ dataUrl: string }>>
     open(input: { id: string }): Promise<ApiResult<void>>
     openTaskFolder(input: { taskId: string }): Promise<ApiResult<void>>
   }
@@ -209,6 +210,8 @@ export function createTaskHelperApi(
       chooseAndAddToTask: (input) =>
         invoke('files:choose-and-add-to-task', input) as Promise<ApiResult<FileImportResult>>,
       list: (input) => invoke('files:list', input) as Promise<ApiResult<Attachment[]>>,
+      previewImage: (input) =>
+        invoke('files:preview-image', input) as Promise<ApiResult<{ dataUrl: string }>>,
       open: (input) => invoke('files:open', input) as Promise<ApiResult<void>>,
       openTaskFolder: (input) => invoke('files:open-task-folder', input) as Promise<ApiResult<void>>
     },

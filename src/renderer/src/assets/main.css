@@ -307,6 +307,18 @@ h1 {
   min-height: 72px;
   border-bottom: 1px solid var(--line);
 }
+.attachment-task-link {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+.attachment-task-link:hover {
+  color: var(--accent);
+}
 .completed-title {
   color: var(--muted);
   text-decoration: line-through;
@@ -443,6 +455,110 @@ h1 {
 }
 .settings-note {
   margin-top: 20px;
+}
+.attachment-detail .page-header {
+  align-items: center;
+}
+.back-link {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  color: var(--accent);
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+}
+.detail-deadline {
+  margin-top: 8px;
+}
+.detail-section {
+  margin-top: 26px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.detail-section h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+.task-description p,
+.task-content,
+.detail-empty {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.task-description p {
+  margin: 12px 0 0;
+}
+.task-content {
+  margin-top: 10px;
+  color: var(--ink);
+}
+.detail-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.detail-section-heading > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.detail-section-heading span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.detail-empty {
+  margin: 14px 0 0;
+}
+.subtask-list,
+.attachment-file-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.subtask-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  border-bottom: 1px solid var(--line);
+}
+.attachment-file-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--line);
+}
+.attachment-file-row img {
+  width: 68px;
+  height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--canvas);
+  object-fit: contain;
+}
+.attachment-file-link {
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  color: var(--accent);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detail-footer {
+  display: flex;
+  justify-content: end;
+  padding-top: 18px;
 }
 .loading-state {
   padding: 60px 0;

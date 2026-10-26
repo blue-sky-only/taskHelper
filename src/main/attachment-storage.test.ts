@@ -173,4 +173,33 @@ describe('附件资料文件服务', () => {
     })
     database.close()
   })
+
+  it('只允许读取任务目录内的图片预览，不返回普通文件或越界路径', async () => {
+    const { database, groupId, rootPath, storage } = fixture()
+    await storage.setRootDirectory({ path: rootPath })
+    const taskId = await createTask(database, groupId, storage, rootPath)
+    const image = join(directory!, '封面.jpg')
+    const text = join(directory!, '说明.txt')
+    writeFileSync(image, '图片字节')
+    writeFileSync(text, '普通文本')
+    const copied = await storage.addFilesToTask({ taskId, paths: [image, text] })
+    if (!copied.ok) throw new Error('有效资料应复制成功')
+
+    expect(await storage.previewImage({ id: copied.data.added[0].id })).toMatchObject({
+      ok: true,
+      data: { dataUrl: `data:image/jpeg;base64,${Buffer.from('图片字节').toString('base64')}` }
+    })
+    expect(await storage.previewImage({ id: copied.data.added[1].id })).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION' }
+    })
+    database
+      .prepare('UPDATE attachments SET relative_path = ? WHERE id = ?')
+      .run('../outside.jpg', copied.data.added[0].id)
+    expect(await storage.previewImage({ id: copied.data.added[0].id })).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION' }
+    })
+    database.close()
+  })
 })

@@ -18,6 +18,7 @@ function makeApi(overrides: Record<string, unknown> = {}): {
   api: TaskHelperApi
   group: Group
   item: TemporaryItem
+  attachmentTask: AttachmentTask
 } {
   const group: Group = {
     id: 'group-1',
@@ -121,7 +122,7 @@ function makeApi(overrides: Record<string, unknown> = {}): {
     ...overrides
   }
   Object.assign(window, { taskHelper: api })
-  return { api: api as unknown as TaskHelperApi, group, item }
+  return { api: api as unknown as TaskHelperApi, group, item, attachmentTask }
 }
 
 afterEach(cleanup)
@@ -154,6 +155,52 @@ describe('TaskHelper 主界面', () => {
         reminderAt: null
       })
     )
+  })
+
+  it('从附件任务列表进入详情并打开对应任务文件夹', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    const subtask: AttachmentSubtask = {
+      id: 'subtask-1',
+      taskId: attachmentTask.id,
+      title: '整理资料',
+      dueAt: '2026-10-29T09:00:00.000Z',
+      reminderAt: null,
+      completedAt: null,
+      createdAt: attachmentTask.createdAt,
+      updatedAt: attachmentTask.updatedAt
+    }
+    const attachment: Attachment = {
+      id: 'file-1',
+      taskId: attachmentTask.id,
+      fileName: '方案图.png',
+      relativePath: 'files/方案图.png',
+      mediaType: 'image',
+      createdAt: attachmentTask.createdAt
+    }
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    api.subtasks.list = vi.fn(async () => ({ ok: true as const, data: [subtask] }))
+    api.subtasks.setCompleted = vi.fn(async () => ({
+      ok: true as const,
+      data: { ...subtask, completedAt: '2026-10-27T10:00:00.000Z' }
+    }))
+    api.files.list = vi.fn(async () => ({ ok: true as const, data: [attachment] }))
+    api.files.previewImage = vi.fn(async () => ({
+      ok: true as const,
+      data: { dataUrl: 'data:image/png;base64,cG5n' }
+    }))
+    render(<App />)
+    await screen.findByRole('heading', { name: '工作' })
+    await user.click(await screen.findByRole('button', { name: '打开附件任务：客户提案' }))
+
+    expect(await screen.findByRole('heading', { name: '客户提案' })).toBeTruthy()
+    expect(screen.getByText('完成第一版方案')).toBeTruthy()
+    expect(await screen.findByRole('img', { name: '方案图.png' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '完成整理资料' }))
+    expect(api.subtasks.setCompleted).toHaveBeenCalledWith({ id: subtask.id, completed: true })
+    await user.click(screen.getByRole('button', { name: '打开任务文件夹' }))
+
+    expect(api.files.openTaskFolder).toHaveBeenCalledWith({ taskId: attachmentTask.id })
   })
 
   it('没有分组时引导创建，并在创建后打开空清单', async () => {

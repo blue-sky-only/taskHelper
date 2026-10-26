@@ -135,7 +135,7 @@ export function registerTaskHelperIpcHandlers(
     if (!integrations.attachmentFiles) {
       return { ok: false, error: { code: 'INTERNAL', message: '当前无法打开系统文件。' } }
     }
-    const attachment = attachmentStorage.get((input ?? {}) as { id: string })
+    const attachment = await attachmentStorage.get((input ?? {}) as { id: string })
     if (!attachment.ok) return attachment
     try {
       const error = await integrations.attachmentFiles.openPath(attachment.data.absolutePath)
@@ -146,6 +146,9 @@ export function registerTaskHelperIpcHandlers(
       return { ok: false, error: { code: 'INTERNAL', message: '无法打开系统文件。' } }
     }
   })
+  ipcMain.handle('files:preview-image', (_event, input) =>
+    attachmentStorage.previewImage((input ?? {}) as { id: string })
+  )
   ipcMain.handle('files:open-task-folder', async (_event, input) => {
     if (!integrations.attachmentFiles) {
       return { ok: false, error: { code: 'INTERNAL', message: '当前无法打开任务文件夹。' } }

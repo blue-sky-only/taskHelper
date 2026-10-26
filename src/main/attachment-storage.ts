@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { access, copyFile, mkdir, realpath, readdir, rm, stat } from 'node:fs/promises'
+import { access, copyFile, mkdir, readFile, realpath, readdir, rm, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, sep } from 'node:path'
 import type Database from 'better-sqlite3'
 import type { Attachment } from '../shared/api'
@@ -15,7 +15,8 @@ export interface AttachmentStorageService {
   }): Promise<Result<{ folderPath: string }>>
   discardEmptyTaskDirectory(input: { folderPath: string }): Promise<void>
   list(input: { taskId: string }): Result<Attachment[]>
-  get(input: { id: string }): Result<Attachment & { absolutePath: string }>
+  get(input: { id: string }): Promise<Result<Attachment & { absolutePath: string }>>
+  previewImage(input: { id: string }): Promise<Result<{ dataUrl: string }>>
   addFilesToTask(input: {
     taskId: string
     paths: string[]
@@ -71,6 +72,24 @@ function isInsideDirectory(directory: string, candidate: string): boolean {
 
 function isImageFile(fileName: string): boolean {
   return /\.(avif|bmp|gif|heic|jpe?g|png|svg|tif?f|webp)$/i.test(fileName)
+}
+
+function imageMimeType(fileName: string): string | undefined {
+  const extension = extname(fileName).toLowerCase()
+  const mimeTypes: Record<string, string> = {
+    '.avif': 'image/avif',
+    '.bmp': 'image/bmp',
+    '.gif': 'image/gif',
+    '.heic': 'image/heic',
+    '.jpeg': 'image/jpeg',
+    '.jpg': 'image/jpeg',
+    '.png': 'image/png',
+    '.svg': 'image/svg+xml',
+    '.tif': 'image/tiff',
+    '.tiff': 'image/tiff',
+    '.webp': 'image/webp'
+  }
+  return mimeTypes[extension]
 }
 
 function folderFromDatabase(
@@ -182,7 +201,7 @@ export function createAttachmentStorageService(
       return { ok: true, data: rows.map(toAttachment) }
     },
 
-    get(input): Result<Attachment & { absolutePath: string }> {
+    async get(input): Promise<Result<Attachment & { absolutePath: string }>> {
       if (typeof input?.id !== 'string' || !input.id.trim())
         return failure('VALIDATION', '请选择一个资料文件。')
       const row = database
@@ -193,11 +212,50 @@ export function createAttachmentStorageService(
         )
         .get(input.id) as (AttachmentRow & { folder_path: string }) | undefined
       if (!row) return failure('NOT_FOUND', '找不到这个资料文件。')
+      if (isAbsolute(row.relative_path)) return failure('VALIDATION', '资料文件路径无效。')
       const root = rootPath()
-      const absolutePath = join(row.folder_path, row.relative_path)
-      if (root && !isInsideDirectory(root, absolutePath))
+      const candidatePath = join(row.folder_path, row.relative_path)
+      if (!isInsideDirectory(row.folder_path, candidatePath))
         return failure('VALIDATION', '资料文件路径超出了附件根目录。')
-      return { ok: true, data: { ...toAttachment(row), absolutePath } }
+      try {
+        const [resolvedFolder, absolutePath] = await Promise.all([
+          realpath(row.folder_path),
+          realpath(candidatePath)
+        ])
+        if (!isInsideDirectory(resolvedFolder, absolutePath))
+          return failure('VALIDATION', '资料文件路径超出了任务文件夹。')
+        if (root) {
+          const resolvedRoot = await realpath(root)
+          if (!isInsideDirectory(resolvedRoot, absolutePath))
+            return failure('VALIDATION', '资料文件路径超出了附件根目录。')
+        }
+        if (!(await stat(absolutePath)).isFile())
+          return failure('NOT_FOUND', '找不到这个资料文件。')
+        return { ok: true, data: { ...toAttachment(row), absolutePath } }
+      } catch {
+        return failure('NOT_FOUND', '资料文件已不存在或不可访问。')
+      }
+    },
+
+    async previewImage(input): Promise<Result<{ dataUrl: string }>> {
+      const attachment = await this.get(input)
+      if (!attachment.ok) return attachment
+      if (attachment.data.mediaType !== 'image')
+        return failure('VALIDATION', '只有图片资料可以预览。')
+      const mimeType = imageMimeType(attachment.data.fileName)
+      if (!mimeType) return failure('VALIDATION', '无法识别这张图片的格式。')
+      try {
+        const fileStat = await stat(attachment.data.absolutePath)
+        if (fileStat.size > 10 * 1024 * 1024)
+          return failure('VALIDATION', '图片超过 10 MB，无法在详情中预览。')
+        const contents = await readFile(attachment.data.absolutePath)
+        return {
+          ok: true,
+          data: { dataUrl: `data:${mimeType};base64,${contents.toString('base64')}` }
+        }
+      } catch {
+        return failure('NOT_FOUND', '图片资料已不存在或不可访问。')
+      }
     },
 
     async addFilesToTask(

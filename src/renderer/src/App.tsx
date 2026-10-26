@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type {
   AppSettings,
+  Attachment,
+  AttachmentSubtask,
   AttachmentTask,
   Group,
   ReminderNotification,
@@ -13,6 +15,9 @@ type Dialog =
   | { kind: 'group'; group?: Group }
   | { kind: 'item'; item?: TemporaryItem }
   | { kind: 'attachment-task'; task?: AttachmentTask }
+  | { kind: 'subtask'; taskId: string; subtask?: AttachmentSubtask }
+  | { kind: 'delete-subtask'; subtask: AttachmentSubtask }
+  | { kind: 'archive-attachment-task'; task: AttachmentTask }
   | { kind: 'delete-item'; item: TemporaryItem }
   | { kind: 'delete-group'; group: Group }
   | null
@@ -38,6 +43,10 @@ function App(): React.JSX.Element {
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null)
   const [items, setItems] = useState<TemporaryItem[]>([])
   const [attachmentTasks, setAttachmentTasks] = useState<AttachmentTask[]>([])
+  const [selectedAttachmentTaskId, setSelectedAttachmentTaskId] = useState<string | null>(null)
+  const [subtasks, setSubtasks] = useState<AttachmentSubtask[]>([])
+  const [taskAttachments, setTaskAttachments] = useState<Attachment[]>([])
+  const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({})
   const [archives, setArchives] = useState<TemporaryItem[]>([])
   const [notifications, setNotifications] = useState<ReminderNotification[]>([])
   const [archiveGroupId, setArchiveGroupId] = useState('')
@@ -54,6 +63,8 @@ function App(): React.JSX.Element {
   const [focusItemId, setFocusItemId] = useState<string | null>(null)
   const lastScrolledItemId = useRef<string | null>(null)
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null
+  const selectedAttachmentTask =
+    attachmentTasks.find((task) => task.id === selectedAttachmentTaskId) ?? null
 
   const loadGroups = useCallback(async () => {
     setLoading(true)
@@ -115,6 +126,30 @@ function App(): React.JSX.Element {
     [api]
   )
 
+  const loadAttachmentDetails = useCallback(
+    async (taskId: string) => {
+      const [subtaskResult, fileResult] = await Promise.all([
+        api.subtasks.list({ taskId }),
+        api.files.list({ taskId })
+      ])
+      if (subtaskResult.ok) setSubtasks(subtaskResult.data)
+      else setError(subtaskResult.error.message)
+      if (fileResult.ok) {
+        setTaskAttachments(fileResult.data)
+        const previews = await Promise.all(
+          fileResult.data
+            .filter((attachment) => attachment.mediaType === 'image')
+            .map(async (attachment) => {
+              const preview = await api.files.previewImage({ id: attachment.id })
+              return preview.ok ? ([attachment.id, preview.data.dataUrl] as const) : null
+            })
+        )
+        setImagePreviews(Object.fromEntries(previews.filter((entry) => entry !== null)))
+      } else setError(fileResult.error.message)
+    },
+    [api]
+  )
+
   useEffect(() => {
     if (view === 'list' && selectedGroupId)
       void Promise.resolve().then(() => loadItems(selectedGroupId))
@@ -124,6 +159,11 @@ function App(): React.JSX.Element {
     if (view === 'list' && selectedGroupId)
       void Promise.resolve().then(() => loadAttachmentTasks(selectedGroupId))
   }, [view, selectedGroupId, loadAttachmentTasks])
+
+  useEffect(() => {
+    if (view === 'list' && selectedAttachmentTaskId)
+      void Promise.resolve().then(() => loadAttachmentDetails(selectedAttachmentTaskId))
+  }, [view, selectedAttachmentTaskId, loadAttachmentDetails])
 
   useEffect(() => {
     if (
@@ -189,6 +229,7 @@ function App(): React.JSX.Element {
   }
 
   async function selectGroup(groupId: string): Promise<void> {
+    setSelectedAttachmentTaskId(null)
     setSelectedGroupId(groupId)
     setView('list')
     setError('')
@@ -260,20 +301,131 @@ function App(): React.JSX.Element {
       setError('请填写任务名称和截止日期、时间。')
       return
     }
-    const result = await api.attachmentTasks.create({
-      groupId: selectedGroup.id,
+    const input = {
       title,
       introduction,
       content,
       dueAt: new Date(dueValue).toISOString(),
       reminderAt: reminderEnabled && reminderValue ? new Date(reminderValue).toISOString() : null
+    }
+    const result =
+      dialog?.kind === 'attachment-task' && dialog.task
+        ? await api.attachmentTasks.update({ id: dialog.task.id, ...input })
+        : await api.attachmentTasks.create({ groupId: selectedGroup.id, ...input })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setAttachmentTasks((current) =>
+      dialog?.kind === 'attachment-task' && dialog.task
+        ? current.map((task) => (task.id === result.data.id ? result.data : task))
+        : [...current, result.data]
+    )
+    setError('')
+    setDialog(null)
+  }
+
+  async function saveSubtask(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault()
+    if (dialog?.kind !== 'subtask') return
+    const form = new FormData(event.currentTarget)
+    const title = String(form.get('title') ?? '').trim()
+    const dueValue = String(form.get('dueAt') ?? '')
+    const reminderValue = String(form.get('reminderAt') ?? '')
+    if (!title || !dueValue) {
+      setError('请填写子任务名称和截止日期、时间。')
+      return
+    }
+    const input = {
+      title,
+      dueAt: new Date(dueValue).toISOString(),
+      reminderAt: reminderEnabled && reminderValue ? new Date(reminderValue).toISOString() : null
+    }
+    const result = dialog.subtask
+      ? await api.subtasks.update({ id: dialog.subtask.id, ...input })
+      : await api.subtasks.create({ taskId: dialog.taskId, ...input })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setSubtasks((current) =>
+      dialog.subtask
+        ? current.map((subtask) => (subtask.id === result.data.id ? result.data : subtask))
+        : [...current, result.data]
+    )
+    setDialog(null)
+    setError('')
+  }
+
+  async function toggleAttachmentTask(task: AttachmentTask): Promise<void> {
+    const result = await api.attachmentTasks.setCompleted({
+      id: task.id,
+      completed: !task.completedAt
     })
     if (!result.ok) {
       setError(result.error.message)
       return
     }
-    setAttachmentTasks((current) => [...current, result.data])
-    setError('')
+    setAttachmentTasks((current) =>
+      current.map((entry) => (entry.id === task.id ? result.data : entry))
+    )
+  }
+
+  async function toggleSubtask(subtask: AttachmentSubtask): Promise<void> {
+    const result = await api.subtasks.setCompleted({
+      id: subtask.id,
+      completed: !subtask.completedAt
+    })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setSubtasks((current) =>
+      current.map((entry) => (entry.id === subtask.id ? result.data : entry))
+    )
+  }
+
+  async function removeSubtask(subtask: AttachmentSubtask): Promise<void> {
+    const result = await api.subtasks.delete({ id: subtask.id })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setSubtasks((current) => current.filter((entry) => entry.id !== subtask.id))
+    setDialog(null)
+  }
+
+  async function addTaskFiles(taskId: string): Promise<void> {
+    const result = await api.files.chooseAndAddToTask({ taskId })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    if (result.data.canceled) return
+    const failedMessage = result.data.failed.map((failure) => `${failure.path}：${failure.message}`)
+    setError(failedMessage.join('；'))
+    await loadAttachmentDetails(taskId)
+  }
+
+  async function openTaskFolder(taskId: string): Promise<void> {
+    const result = await api.files.openTaskFolder({ taskId })
+    if (!result.ok) setError(result.error.message)
+  }
+
+  async function openAttachmentFile(id: string): Promise<void> {
+    const result = await api.files.open({ id })
+    if (!result.ok) setError(result.error.message)
+  }
+
+  async function archiveAttachmentTask(task: AttachmentTask): Promise<void> {
+    const result = await api.attachmentTasks.archive({ id: task.id })
+    if (!result.ok) {
+      setError(result.error.message)
+      setDialog(null)
+      return
+    }
+    setAttachmentTasks((current) => current.filter((entry) => entry.id !== task.id))
+    setSelectedAttachmentTaskId(null)
     setDialog(null)
   }
 
@@ -424,7 +576,7 @@ function App(): React.JSX.Element {
             </button>
           </section>
         )}
-        {!loading && view === 'list' && selectedGroup && (
+        {!loading && view === 'list' && selectedGroup && !selectedAttachmentTask && (
           <>
             <header className="page-header">
               <div>
@@ -552,28 +704,18 @@ function App(): React.JSX.Element {
                         <button
                           className={`check-button ${task.completedAt ? 'checked' : ''}`}
                           aria-label={task.completedAt ? `恢复${task.title}` : `完成${task.title}`}
-                          onClick={() => {
-                            void api.attachmentTasks
-                              .setCompleted({ id: task.id, completed: !task.completedAt })
-                              .then((result) => {
-                                if (result.ok)
-                                  setAttachmentTasks((current) =>
-                                    current.map((entry) =>
-                                      entry.id === task.id ? result.data : entry
-                                    )
-                                  )
-                                else setError(result.error.message)
-                              })
-                          }}
+                          onClick={() => void toggleAttachmentTask(task)}
                         >
                           {task.completedAt ? '✓' : ''}
                         </button>
                         <div className="item-copy">
-                          <div
-                            className={`item-title ${task.completedAt ? 'completed-title' : ''}`}
+                          <button
+                            className={`attachment-task-link item-title ${task.completedAt ? 'completed-title' : ''}`}
+                            aria-label={`打开附件任务：${task.title}`}
+                            onClick={() => setSelectedAttachmentTaskId(task.id)}
                           >
                             {task.title}
-                          </div>
+                          </button>
                           <div className="item-meta">{task.introduction || '暂无介绍'}</div>
                         </div>
                         <div className="item-date">
@@ -587,6 +729,173 @@ function App(): React.JSX.Element {
               </section>
             </div>
           </>
+        )}
+        {!loading && view === 'list' && selectedAttachmentTask && (
+          <section className="attachment-detail">
+            <header className="page-header">
+              <div>
+                <button className="back-link" onClick={() => setSelectedAttachmentTaskId(null)}>
+                  ‹ 返回 {selectedGroup?.name ?? '分组工作台'}
+                </button>
+                <h1>{selectedAttachmentTask.title}</h1>
+                <div className="item-meta detail-deadline">
+                  截止 {displayDate(selectedAttachmentTask.dueAt)}
+                  {selectedAttachmentTask.reminderAt &&
+                    ` · 提醒于 ${displayDate(selectedAttachmentTask.reminderAt)}`}
+                </div>
+              </div>
+              <div className="header-actions">
+                <button
+                  className="quiet-button"
+                  onClick={() => {
+                    setReminderEnabled(Boolean(selectedAttachmentTask.reminderAt))
+                    setDialog({ kind: 'attachment-task', task: selectedAttachmentTask })
+                  }}
+                >
+                  编辑任务
+                </button>
+                <button
+                  className="quiet-button"
+                  onClick={() => void openTaskFolder(selectedAttachmentTask.id)}
+                >
+                  打开任务文件夹
+                </button>
+                <button
+                  className={`check-button ${selectedAttachmentTask.completedAt ? 'checked' : ''}`}
+                  aria-label={
+                    selectedAttachmentTask.completedAt
+                      ? `恢复${selectedAttachmentTask.title}`
+                      : `完成${selectedAttachmentTask.title}`
+                  }
+                  onClick={() => void toggleAttachmentTask(selectedAttachmentTask)}
+                >
+                  {selectedAttachmentTask.completedAt ? '✓' : ''}
+                </button>
+              </div>
+            </header>
+            <section className="detail-section task-description" aria-label="任务介绍和内容">
+              <h2>任务说明</h2>
+              <p>{selectedAttachmentTask.introduction || '暂无介绍。'}</p>
+              <div className="task-content">
+                {selectedAttachmentTask.content || '暂无任务内容。'}
+              </div>
+            </section>
+            <section className="detail-section" aria-label="子任务">
+              <div className="detail-section-heading">
+                <div>
+                  <h2>子任务</h2>
+                  <span>
+                    {subtasks.filter((subtask) => subtask.completedAt).length} / {subtasks.length}{' '}
+                    已完成
+                  </span>
+                </div>
+                <button
+                  className="quiet-button"
+                  onClick={() => {
+                    setReminderEnabled(false)
+                    setDialog({ kind: 'subtask', taskId: selectedAttachmentTask.id })
+                  }}
+                >
+                  ＋ 添加子任务
+                </button>
+              </div>
+              {subtasks.length === 0 ? (
+                <p className="detail-empty">还没有子任务。</p>
+              ) : (
+                <ul className="subtask-list">
+                  {subtasks.map((subtask) => (
+                    <li className="subtask-row" key={subtask.id}>
+                      <button
+                        className={`check-button ${subtask.completedAt ? 'checked' : ''}`}
+                        aria-label={
+                          subtask.completedAt ? `恢复${subtask.title}` : `完成${subtask.title}`
+                        }
+                        onClick={() => void toggleSubtask(subtask)}
+                      >
+                        {subtask.completedAt ? '✓' : ''}
+                      </button>
+                      <div className="item-copy">
+                        <div
+                          className={`item-title ${subtask.completedAt ? 'completed-title' : ''}`}
+                        >
+                          {subtask.title}
+                        </div>
+                        <div className="item-meta">
+                          {subtask.completedAt
+                            ? `完成于 ${displayDate(subtask.completedAt)}`
+                            : `截止 ${displayDate(subtask.dueAt)}`}
+                          {subtask.reminderAt && ` · 提醒于 ${displayDate(subtask.reminderAt)}`}
+                        </div>
+                      </div>
+                      <button
+                        className="icon-button"
+                        aria-label={`编辑${subtask.title}`}
+                        onClick={() => {
+                          setReminderEnabled(Boolean(subtask.reminderAt))
+                          setDialog({ kind: 'subtask', taskId: selectedAttachmentTask.id, subtask })
+                        }}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        className="icon-button danger-text"
+                        aria-label={`删除${subtask.title}`}
+                        onClick={() => setDialog({ kind: 'delete-subtask', subtask })}
+                      >
+                        删除
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section className="detail-section" aria-label="资料">
+              <div className="detail-section-heading">
+                <div>
+                  <h2>资料</h2>
+                  <span>{taskAttachments.length} 个文件</span>
+                </div>
+                <button
+                  className="quiet-button"
+                  onClick={() => void addTaskFiles(selectedAttachmentTask.id)}
+                >
+                  ＋ 添加资料
+                </button>
+              </div>
+              {taskAttachments.length === 0 ? (
+                <p className="detail-empty">暂无资料</p>
+              ) : (
+                <ul className="attachment-file-list">
+                  {taskAttachments.map((attachment) => (
+                    <li className="attachment-file-row" key={attachment.id}>
+                      {attachment.mediaType === 'image' && imagePreviews[attachment.id] && (
+                        <img src={imagePreviews[attachment.id]} alt={attachment.fileName} />
+                      )}
+                      <button
+                        className="attachment-file-link"
+                        onClick={() => void openAttachmentFile(attachment.id)}
+                      >
+                        {attachment.fileName}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            {selectedAttachmentTask.completedAt &&
+              subtasks.every((subtask) => subtask.completedAt) && (
+                <div className="detail-footer">
+                  <button
+                    className="quiet-button"
+                    onClick={() =>
+                      setDialog({ kind: 'archive-attachment-task', task: selectedAttachmentTask })
+                    }
+                  >
+                    归档任务
+                  </button>
+                </div>
+              )}
+          </section>
         )}
         {!loading && view === 'archive' && (
           <section className="global-page">
@@ -899,6 +1208,73 @@ function App(): React.JSX.Element {
               </div>
             </form>
           )}
+          {dialog.kind === 'subtask' && (
+            <form
+              className="dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="subtask-dialog-title"
+              onSubmit={(event) => void saveSubtask(event)}
+            >
+              <h2 id="subtask-dialog-title">{dialog.subtask ? '编辑子任务' : '添加子任务'}</h2>
+              <label>
+                子任务名称
+                <input
+                  autoFocus
+                  name="title"
+                  aria-label="子任务名称"
+                  required
+                  maxLength={160}
+                  defaultValue={dialog.subtask?.title ?? ''}
+                />
+              </label>
+              <label>
+                截止日期和时间
+                <input
+                  name="dueAt"
+                  aria-label="截止日期和时间"
+                  type="datetime-local"
+                  required
+                  defaultValue={dialog.subtask ? localDateTime(dialog.subtask.dueAt) : ''}
+                />
+              </label>
+              <label className="reminder-toggle">
+                <input
+                  type="checkbox"
+                  checked={reminderEnabled}
+                  onChange={(event) => setReminderEnabled(event.target.checked)}
+                />
+                设置提醒
+              </label>
+              {reminderEnabled && (
+                <label>
+                  提醒时间
+                  <input
+                    name="reminderAt"
+                    aria-label="提醒时间"
+                    type="datetime-local"
+                    required
+                    defaultValue={
+                      dialog.subtask?.reminderAt ? localDateTime(dialog.subtask.reminderAt) : ''
+                    }
+                  />
+                </label>
+              )}
+              {error && (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="dialog-actions">
+                <button type="button" className="quiet-button" onClick={() => setDialog(null)}>
+                  取消
+                </button>
+                <button className="primary-button" type="submit">
+                  保存子任务
+                </button>
+              </div>
+            </form>
+          )}
           {dialog.kind === 'delete-item' && (
             <div
               className="dialog"
@@ -939,6 +1315,50 @@ function App(): React.JSX.Element {
                   onClick={() => void removeGroup(dialog.group)}
                 >
                   确认删除
+                </button>
+              </div>
+            </div>
+          )}
+          {dialog.kind === 'delete-subtask' && (
+            <div
+              className="dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="delete-subtask-title"
+            >
+              <h2 id="delete-subtask-title">删除子任务？</h2>
+              <p>“{dialog.subtask.title}”将从附件任务中移除。</p>
+              <div className="dialog-actions">
+                <button className="quiet-button" onClick={() => setDialog(null)}>
+                  取消
+                </button>
+                <button
+                  className="primary-button destructive-button"
+                  onClick={() => void removeSubtask(dialog.subtask)}
+                >
+                  确认删除
+                </button>
+              </div>
+            </div>
+          )}
+          {dialog.kind === 'archive-attachment-task' && (
+            <div
+              className="dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="archive-attachment-task-title"
+            >
+              <h2 id="archive-attachment-task-title">归档附件任务？</h2>
+              <p>“{dialog.task.title}”将进入归档，任务文件夹和资料会保留在原位置。</p>
+              <div className="dialog-actions">
+                <button className="quiet-button" onClick={() => setDialog(null)}>
+                  取消
+                </button>
+                <button
+                  className="primary-button"
+                  onClick={() => void archiveAttachmentTask(dialog.task)}
+                >
+                  确认归档
                 </button>
               </div>
             </div>
