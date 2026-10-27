@@ -41,6 +41,11 @@ function localDateTime(value: string): string {
   return local.toISOString().slice(0, 16)
 }
 
+function attachmentTaskTitle(fileName: string): string {
+  const extensionIndex = fileName.lastIndexOf('.')
+  return extensionIndex > 0 ? fileName.slice(0, extensionIndex) : fileName
+}
+
 function displayDate(value: string): string {
   return new Intl.DateTimeFormat('zh-CN', {
     month: 'long',
@@ -878,13 +883,19 @@ function App(): React.JSX.Element {
                   setFileDropActive(false)
                   const files = Array.from(event.dataTransfer.files)
                   if (files.length > 0)
-                    void beginAttachmentTask({ initialTitle: files[0].name, files })
+                    void beginAttachmentTask({
+                      initialTitle: attachmentTaskTitle(files[0].name),
+                      files
+                    })
                 }}
                 onPaste={(event) => {
                   const files = Array.from(event.clipboardData.files)
                   if (files.length === 0) return
                   event.preventDefault()
-                  void beginAttachmentTask({ initialTitle: files[0].name, files })
+                  void beginAttachmentTask({
+                    initialTitle: attachmentTaskTitle(files[0].name),
+                    files
+                  })
                 }}
               >
                 <div className="list-heading">

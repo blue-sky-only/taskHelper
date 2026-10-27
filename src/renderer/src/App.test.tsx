@@ -388,13 +388,13 @@ describe('TaskHelper 主界面', () => {
     fireEvent.drop(temporaryList, { dataTransfer: { files: [file] } })
 
     const dialog = await screen.findByRole('dialog', { name: '新建附件任务' })
-    expect(within(dialog).getByLabelText('任务名称')).toHaveProperty('value', '客户资料.pdf')
+    expect(within(dialog).getByLabelText('任务名称')).toHaveProperty('value', '客户资料')
     await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-30T09:00')
     await user.click(within(dialog).getByRole('button', { name: '保存任务' }))
 
     await waitFor(() =>
       expect(api.attachmentTasks.create).toHaveBeenCalledWith(
-        expect.objectContaining({ groupId: 'group-1', title: '客户资料.pdf' })
+        expect.objectContaining({ groupId: 'group-1', title: '客户资料' })
       )
     )
     await waitFor(() =>
@@ -424,7 +424,7 @@ describe('TaskHelper 主界面', () => {
     fireEvent(temporaryList, pasteEvent)
 
     const dialog = await screen.findByRole('dialog', { name: '新建附件任务' })
-    expect(within(dialog).getByLabelText('任务名称')).toHaveProperty('value', '需求说明.md')
+    expect(within(dialog).getByLabelText('任务名称')).toHaveProperty('value', '需求说明')
     expect(within(dialog).getByLabelText('截止日期和时间')).toHaveProperty('required', true)
     expect(api.attachmentTasks.create).not.toHaveBeenCalled()
     expect(api.files.addDroppedToTask).not.toHaveBeenCalled()
