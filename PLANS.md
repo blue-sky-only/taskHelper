@@ -18,16 +18,20 @@
 | P7     | Windows 平台      | 进行中 | Windows 托盘生命周期、登录启动失败指引已实现并通过行为测试；x64/ARM64 NSIS 安装包已交叉构建，仍需 Windows 实机验收安装、通知、登录启动、文件操作、Ctrl+V 粘贴与托盘交互。 |
 | P8     | 完整产品交付      | 进行中 | 已按需求和设计验收清单建立场景矩阵；macOS 系统通知中心/点击、注销登录启动及 Windows 实机矩阵仍待完成。                                                          |
 
-## 类型化 API 方向
+## 类型化 API 契约
 
-- `attachmentTasks.list({ groupId, includeArchived? })`、`get({ id })`、`create(input)`、`update(input)`、`setCompleted({ id, completed })`、`archive({ id })`、`restore({ id })`。
-- `subtasks.list({ taskId })`、`create(input)`、`update(input)`、`delete({ id })`、`setCompleted({ id, completed })`。
-- `files.chooseRootDirectory()`、`files.getRootDirectory()`、`files.setRootDirectory({ path })`、`files.addToTask({ taskId, paths })`、`files.open({ attachmentId })`、`files.openTaskFolder({ taskId })`、`files.getImagePreview({ attachmentId })`。
-- `tags.list()`、`create({ name, color })`、`rename({ id, name })`、`delete({ id })`、`listForTask({ taskId })`、`attachmentTasks.setTags({ taskId, tagIds })`。
-- `settings.get()`、`settings.setTheme({ theme: 'system' | 'light' | 'dark' })`；保留现有登录启动与上次分组字段。
-- `temporaryItems` 的系统文件拖放/粘贴只启动附件任务创建流程；不得把资料挂到临时事项。
+接口的唯一实现基线是 [`src/shared/api.ts`](src/shared/api.ts) 中的 `TaskHelperApi`；preload 只暴露该类型覆盖的能力，IPC 成功或失败均使用 `ApiResult<T>` 结构。
 
-所有 IPC 返回统一结构化结果；数据库与文件系统只由主进程访问。文件操作使用系统绝对路径，不让 renderer 直接调用 Node.js。数据库迁移按版本顺序执行，并保留既有 v1 数据。
+- `groups.list()`、`create({ name })`、`rename({ id, name })`、`delete({ id })`。
+- `temporaryItems.list({ groupId })`、`create({ groupId, title, dueAt, reminderAt })`、`update({ id, title, dueAt, reminderAt })`、`delete({ id })`、`setCompleted({ id, completed })`。
+- `archives.listTemporary({ groupId? })`、`restoreTemporary({ id })`；通知通过 `reminders.listNotifications()` 查询，并提供系统通知打开目标和通知变化订阅。
+- `attachmentTasks.list({ groupId, includeArchived? })`、`get({ id })`、`create(input)`、`update(input)`、`setCompleted({ id, completed })`、`archive({ id })`、`restore({ id })`、`setTags({ taskId, tagIds })`。
+- `subtasks.list({ taskId })`、`create(input)`、`update(input)`、`setCompleted({ id, completed })`、`delete({ id })`。
+- `files.chooseRootDirectory()` 返回更新后的设置；`chooseAndAddToTask({ taskId })`、`addDroppedToTask({ taskId, files })`、`addPathsToTask({ taskId, paths })` 导入资料；`readClipboardFiles()` 读取本机文件剪贴板；`list({ taskId })`、`previewImage({ id })`、`open({ id })`、`openTaskFolder({ taskId })` 管理资料查看与打开。
+- `tags.list()`、`create({ name, color })`、`rename({ id, name })`、`delete({ id })`、`listForTask({ taskId })`。
+- `settings.get()`、`setLaunchAtLogin({ enabled })`、`setLastSelectedGroup({ groupId })`、`setTheme({ theme: 'system' | 'light' | 'dark' })`。
+
+时间字段统一传输 ISO 8601 字符串；数据库与文件系统只由主进程访问。renderer 不直接调用 Node.js；拖放文件由 preload 解析本机路径，剪贴板文件由主进程读取并经类型化 API 传递。临时清单的文件拖放/粘贴只启动附件任务创建流程，不把资料挂到临时事项。数据库迁移按版本顺序执行，并保留旧数据。
 
 ## 验收原则
 
