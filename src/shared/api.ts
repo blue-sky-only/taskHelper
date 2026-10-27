@@ -77,6 +77,11 @@ export interface FileImportResult {
   failed: Array<{ path: string; message: string }>
 }
 
+export interface ClipboardFile {
+  name: string
+  path: string
+}
+
 export interface ReminderNotification {
   id: string
   itemId: string
@@ -151,6 +156,8 @@ export interface TaskHelperApi {
     chooseRootDirectory(): Promise<ApiResult<AppSettings>>
     chooseAndAddToTask(input: { taskId: string }): Promise<ApiResult<FileImportResult>>
     addDroppedToTask(input: { taskId: string; files: File[] }): Promise<ApiResult<FileImportResult>>
+    addPathsToTask(input: { taskId: string; paths: string[] }): Promise<ApiResult<FileImportResult>>
+    readClipboardFiles(): Promise<ApiResult<ClipboardFile[]>>
     list(input: { taskId: string }): Promise<ApiResult<Attachment[]>>
     previewImage(input: { id: string }): Promise<ApiResult<{ dataUrl: string }>>
     open(input: { id: string }): Promise<ApiResult<void>>
@@ -209,6 +216,22 @@ export function createTaskHelperApi(
     }
   }
 
+  async function addPaths(input: {
+    taskId: string
+    paths: string[]
+  }): Promise<ApiResult<FileImportResult>> {
+    if (
+      typeof input?.taskId !== 'string' ||
+      !input.taskId.trim() ||
+      !Array.isArray(input.paths) ||
+      input.paths.length === 0 ||
+      input.paths.some((path) => typeof path !== 'string' || !path.trim())
+    ) {
+      return { ok: false, error: { code: 'VALIDATION', message: '请选择要添加的本机文件。' } }
+    }
+    return (await invoke('files:add-to-task', input)) as ApiResult<FileImportResult>
+  }
+
   return {
     groups: {
       list: () => invoke('groups:list') as Promise<ApiResult<Group[]>>,
@@ -256,6 +279,9 @@ export function createTaskHelperApi(
       chooseAndAddToTask: (input) =>
         invoke('files:choose-and-add-to-task', input) as Promise<ApiResult<FileImportResult>>,
       addDroppedToTask: addDroppedFiles,
+      addPathsToTask: addPaths,
+      readClipboardFiles: () =>
+        invoke('files:read-clipboard-files') as Promise<ApiResult<ClipboardFile[]>>,
       list: (input) => invoke('files:list', input) as Promise<ApiResult<Attachment[]>>,
       previewImage: (input) =>
         invoke('files:preview-image', input) as Promise<ApiResult<{ dataUrl: string }>>,

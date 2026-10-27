@@ -21,6 +21,42 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     temporaryDirectory = undefined
   })
 
+  it('将 Finder 的 text/uri-list 剪贴板解析为本机文件路径与文件名', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
+    } as unknown as Pick<IpcMain, 'handle'>
+    registerTaskHelperIpcHandlers(
+      ipcMain,
+      database,
+      {
+        clipboard: {
+          read: async () => [
+            {
+              types: ['text/plain', 'text/uri-list'],
+              getType: async () =>
+                new Blob([
+                  '# Finder files\r\nfile:///tmp/Finder%20%E8%B5%84%E6%96%99.md\r\nhttps://example.com/not-a-file'
+                ])
+            }
+          ]
+        }
+      } as never
+    )
+    const api = createTaskHelperApi(async (channel, ...args) => {
+      const handler = handlers.get(channel)
+      if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
+      return handler({}, ...args)
+    })
+
+    await expect(api.files.readClipboardFiles()).resolves.toEqual({
+      ok: true,
+      data: [{ name: 'Finder 资料.md', path: '/tmp/Finder 资料.md' }]
+    })
+  })
+
   it('从事项创建、完成、归档到恢复保持状态一致', async () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {

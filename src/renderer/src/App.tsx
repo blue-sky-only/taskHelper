@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import type {
   AppSettings,
   Attachment,
+  ClipboardFile,
   AttachmentSubtask,
   AttachmentTask,
   Group,
@@ -78,6 +79,7 @@ function App(): React.JSX.Element {
   const [attachmentArchives, setAttachmentArchives] = useState<AttachmentTask[]>([])
   const [fileDropActive, setFileDropActive] = useState(false)
   const [pendingAttachmentFiles, setPendingAttachmentFiles] = useState<File[]>([])
+  const [pendingAttachmentPaths, setPendingAttachmentPaths] = useState<string[]>([])
   const [notifications, setNotifications] = useState<ReminderNotification[]>([])
   const [archiveGroupId, setArchiveGroupId] = useState('')
   const [archiveKind, setArchiveKind] = useState<ArchiveKind>('temporary')
@@ -384,7 +386,8 @@ function App(): React.JSX.Element {
 
   async function beginAttachmentTask(input?: {
     initialTitle: string
-    files: File[]
+    files?: File[]
+    paths?: string[]
   }): Promise<void> {
     setError('')
     if (!settings.attachmentRootDirectory) {
@@ -411,7 +414,44 @@ function App(): React.JSX.Element {
     setTagToDelete(null)
     setReminderEnabled(false)
     setPendingAttachmentFiles(input?.files ?? [])
+    setPendingAttachmentPaths(input?.paths ?? [])
     setDialog({ kind: 'attachment-task', initialTitle: input?.initialTitle })
+  }
+
+  async function handleFilePasteShortcut(
+    event: React.KeyboardEvent<HTMLElement>,
+    taskId?: string
+  ): Promise<void> {
+    if (!event.metaKey || event.key.toLowerCase() !== 'v') return
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest('input, textarea, select, [contenteditable="true"]')
+    )
+      return
+    event.preventDefault()
+    const result = await api.files.readClipboardFiles()
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    if (result.data.length === 0) return
+    if (taskId) {
+      const imported = await api.files.addPathsToTask({
+        taskId,
+        paths: result.data.map((file) => file.path)
+      })
+      if (!imported.ok) setError(imported.error.message)
+      else {
+        setError(imported.data.failed.map((failure) => `${failure.path}：${failure.message}`).join('；'))
+        await loadAttachmentDetails(taskId)
+      }
+      return
+    }
+    const firstFile: ClipboardFile = result.data[0]
+    await beginAttachmentTask({
+      initialTitle: attachmentTaskTitle(firstFile.name),
+      paths: result.data.map((file) => file.path)
+    })
   }
 
   async function editAttachmentTask(task: AttachmentTask): Promise<void> {
@@ -537,6 +577,18 @@ function App(): React.JSX.Element {
       setPendingAttachmentFiles([])
       setSelectedAttachmentTaskId(result.data.id)
       const imported = await api.files.addDroppedToTask({ taskId: result.data.id, files })
+      if (!imported.ok) setError(imported.error.message)
+      else
+        setError(
+          imported.data.failed.map((failure) => `${failure.path}：${failure.message}`).join('；')
+        )
+      await loadAttachmentDetails(result.data.id)
+    }
+    if (dialog?.kind === 'attachment-task' && !dialog.task && pendingAttachmentPaths.length > 0) {
+      const paths = pendingAttachmentPaths
+      setPendingAttachmentPaths([])
+      setSelectedAttachmentTaskId(result.data.id)
+      const imported = await api.files.addPathsToTask({ taskId: result.data.id, paths })
       if (!imported.ok) setError(imported.error.message)
       else
         setError(
@@ -868,6 +920,8 @@ function App(): React.JSX.Element {
               <section
                 className={`workbench-column temporary-drop-zone ${fileDropActive ? 'is-drop-active' : ''}`}
                 aria-label="临时清单"
+                tabIndex={0}
+                onKeyDown={(event) => void handleFilePasteShortcut(event)}
                 onDragOver={(event) => {
                   if (event.dataTransfer.types.includes('Files')) {
                     event.preventDefault()
@@ -1159,6 +1213,8 @@ function App(): React.JSX.Element {
             <section
               className={`detail-section file-drop-zone ${fileDropActive ? 'is-drop-active' : ''}`}
               aria-label="资料"
+              tabIndex={0}
+              onKeyDown={(event) => void handleFilePasteShortcut(event, selectedAttachmentTask.id)}
               onDragOver={(event) => {
                 if (event.dataTransfer.types.includes('Files')) {
                   event.preventDefault()

@@ -1,5 +1,7 @@
 import type { IpcMain } from 'electron'
 import type Database from 'better-sqlite3'
+import { basename } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createArchiveService } from '../archives'
 import { createAttachmentWorkflow } from '../attachment-workflow'
 import { createAttachmentStorageService } from '../attachment-storage'
@@ -23,6 +25,7 @@ export interface IpcIntegrations {
     openPath(path: string): Promise<string>
     showItemInFolder(path: string): void
   }
+  clipboard?: Pick<Electron.Clipboard, 'read'>
 }
 
 export function registerTaskHelperIpcHandlers(
@@ -196,6 +199,35 @@ export function registerTaskHelperIpcHandlers(
       return result.data.added.length > 0 ? syncTaskMarkdown(response, taskId) : response
     } catch {
       return { ok: false, error: { code: 'INTERNAL', message: '无法添加所选资料。' } }
+    }
+  })
+  ipcMain.handle('files:read-clipboard-files', async () => {
+    if (!integrations.clipboard) return { ok: true, data: [] }
+    try {
+      const files: Array<{ name: string; path: string }> = []
+      const seen = new Set<string>()
+      for (const item of await integrations.clipboard.read()) {
+        const uriListType = item.types.find((type) => type === 'text/uri-list')
+        if (!uriListType) continue
+        const uriList = await (await item.getType(uriListType)).text()
+        for (const line of uriList.split(/\r?\n/)) {
+          const value = line.trim()
+          if (!value || value.startsWith('#')) continue
+          try {
+            const url = new URL(value)
+            if (url.protocol !== 'file:') continue
+            const path = fileURLToPath(url)
+            if (seen.has(path)) continue
+            seen.add(path)
+            files.push({ name: basename(path), path })
+          } catch {
+            continue
+          }
+        }
+      }
+      return { ok: true, data: files }
+    } catch {
+      return { ok: false, error: { code: 'INTERNAL', message: '无法读取剪贴板中的文件。' } }
     }
   })
   ipcMain.handle('files:add-to-task', async (_event, input) => {

@@ -1,5 +1,6 @@
 import {
   app,
+  clipboard,
   shell,
   BrowserWindow,
   dialog,
@@ -128,6 +129,7 @@ app.whenReady().then(() => {
       openPath: (path) => shell.openPath(path),
       showItemInFolder: (path) => shell.showItemInFolder(path)
     },
+    clipboard,
     launchAtLogin: {
       get: () => app.getLoginItemSettings().openAtLogin,
       set: (enabled) => {

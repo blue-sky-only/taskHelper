@@ -16,7 +16,8 @@
 - 附件任务、子任务的列表/创建/编辑/完成/归档/恢复 API 通过共享类型、preload 与主进程 IPC 暴露。附件任务创建工作流在主进程生成 ID、创建资料目录后写入数据库，数据库创建失败时清理空目录。
 - `任务说明.md` 由主进程从 SQLite 生成，是单向导出；任务、子任务、完成/归档状态或资料改变后重新写入。资料链接相对任务目录生成，拒绝绝对路径和 `..` 越界；外部修改不会导入数据库。
 - 附件根目录和资料文件通过 Electron 原生选择器获取；preload 不暴露任意目录路径写入或 Node 文件系统能力。打开附件与任务目录统一由主进程的 `shell.openPath` 和 `shell.showItemInFolder` 执行。
-- 拖放/粘贴到附件任务的资料由 preload 使用 Electron `webUtils.getPathForFile` 将 DOM `File` 转成本机路径，再通过专用类型化 API 交给主进程复制；renderer 不直接提交任意本机路径。
+- 拖放资料时 preload 使用 Electron `webUtils.getPathForFile` 将 DOM `File` 转成本机路径，再交给主进程复制；macOS Command+V 粘贴由主进程读取 `text/uri-list` 并通过类型化 preload/IPC 进入同一主进程文件导入服务。renderer 不直接访问文件系统。
+- macOS Finder 文件复制会以 `text/uri-list` 暴露 `file:` URL；用户聚焦临时清单或资料区按 Command+V 时，通过类型化 preload/IPC 由主进程读取系统剪贴板并复制文件。Windows 继续使用 renderer 收到的原生 `ClipboardEvent.files`，需在 Windows 实机完成验收。
 - 全局标签和附件任务关系使用 SQLite `tags` 与 `attachment_task_tags`；标签删除依靠关联表外键级联解除关系，不删除任务。标签名称按大小写不敏感唯一，任务可多选且可跨分组复用。
 - SQLite v4 为设置增加本机主题偏好 `system | light | dark`，默认 `system`；渲染进程写入 `documentElement.dataset.theme`，系统模式通过 `prefers-color-scheme` 即时变化，人工模式使用同一套 CSS 语义令牌覆盖系统外观。
 - 分组工作台沿用 `DESIGN.md` 的双列信息结构，同时展示临时清单与附件任务；较窄窗口改为上下排列，保证任务类型入口始终可见。

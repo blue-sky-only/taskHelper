@@ -106,6 +106,11 @@ function makeApi(overrides: Record<string, unknown> = {}): {
         ok: true,
         data: { canceled: false, added: [] as Attachment[], failed: [] }
       })),
+      addPathsToTask: vi.fn(async () => ({
+        ok: true,
+        data: { canceled: false, added: [] as Attachment[], failed: [] }
+      })),
+      readClipboardFiles: vi.fn(async () => ({ ok: true, data: [] })),
       list: vi.fn(async () => ({ ok: true, data: [] as Attachment[] })),
       open: vi.fn(async () => ({ ok: true, data: undefined })),
       openTaskFolder: vi.fn(async () => ({ ok: true, data: undefined }))
@@ -428,6 +433,55 @@ describe('TaskHelper 主界面', () => {
     expect(within(dialog).getByLabelText('截止日期和时间')).toHaveProperty('required', true)
     expect(api.attachmentTasks.create).not.toHaveBeenCalled()
     expect(api.files.addDroppedToTask).not.toHaveBeenCalled()
+  })
+
+  it('按下系统粘贴快捷键时从 Finder 文件 URL 创建附件任务', async () => {
+    const { api, attachmentTask } = makeApi()
+    api.settings.get = vi.fn(async () => ({
+      ok: true as const,
+      data: {
+        launchAtLogin: false,
+        lastSelectedGroupId: 'group-1',
+        attachmentRootDirectory: '/tmp/资料',
+        theme: 'system' as const
+      }
+    }))
+    api.files.readClipboardFiles = vi.fn(async () => ({
+      ok: true as const,
+      data: [{ name: 'Finder 资料.md', path: '/tmp/Finder 资料.md' }]
+    }))
+    api.files.addPathsToTask = vi.fn(async () => ({
+      ok: true as const,
+      data: { canceled: false as const, added: [] as Attachment[], failed: [] }
+    }))
+    render(<App />)
+    const temporaryList = await screen.findByRole('region', { name: '临时清单' })
+
+    fireEvent.keyDown(temporaryList, { key: 'v', metaKey: true, bubbles: true })
+
+    const dialog = await screen.findByRole('dialog', { name: '新建附件任务' })
+    expect(within(dialog).getByLabelText('任务名称')).toHaveProperty('value', 'Finder 资料')
+    expect(api.attachmentTasks.create).not.toHaveBeenCalled()
+    expect(api.files.addDroppedToTask).not.toHaveBeenCalled()
+    await userEvent.setup().type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-30T09:00')
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: '保存任务' }))
+
+    await waitFor(() =>
+      expect(api.files.addPathsToTask).toHaveBeenCalledWith({
+        taskId: attachmentTask.id,
+        paths: ['/tmp/Finder 资料.md']
+      })
+    )
+  })
+
+  it('保留 Windows Ctrl+V 的原生文件粘贴事件', async () => {
+    const { api } = makeApi()
+    render(<App />)
+    const temporaryList = await screen.findByRole('region', { name: '临时清单' })
+
+    fireEvent.keyDown(temporaryList, { key: 'v', ctrlKey: true, bubbles: true })
+
+    expect(api.files.readClipboardFiles).not.toHaveBeenCalled()
   })
 
   it('没有分组时引导创建，并在创建后打开空清单', async () => {

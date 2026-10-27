@@ -75,4 +75,34 @@ describe('preload 提醒事件接口', () => {
     })
     expect(invoke).not.toHaveBeenCalled()
   })
+
+  it('读取主进程解析的 Finder 剪贴板文件路径', async () => {
+    const files = [{ name: 'Finder 资料.md', path: '/tmp/Finder 资料.md' }]
+    const invoke = vi.fn(async () => ({ ok: true as const, data: files }))
+    const api = createTaskHelperApi(invoke)
+
+    await expect(api.files.readClipboardFiles()).resolves.toEqual({ ok: true, data: files })
+    expect(invoke).toHaveBeenCalledWith('files:read-clipboard-files')
+  })
+
+  it('把 Finder 剪贴板文件路径交给主进程导入，并拒绝空路径', async () => {
+    const invoke = vi.fn(async () => ({
+      ok: true as const,
+      data: { canceled: false, added: [], failed: [] }
+    }))
+    const api = createTaskHelperApi(invoke)
+
+    await expect(
+      api.files.addPathsToTask({ taskId: 'task-1', paths: ['/tmp/Finder 资料.md'] })
+    ).resolves.toMatchObject({ ok: true, data: { canceled: false } })
+    expect(invoke).toHaveBeenCalledWith('files:add-to-task', {
+      taskId: 'task-1',
+      paths: ['/tmp/Finder 资料.md']
+    })
+    await expect(api.files.addPathsToTask({ taskId: 'task-1', paths: [] })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION' }
+    })
+    expect(invoke).toHaveBeenCalledOnce()
+  })
 })
