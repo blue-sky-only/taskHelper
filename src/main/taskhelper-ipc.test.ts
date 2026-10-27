@@ -120,6 +120,30 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     })
   })
 
+  it('Windows 未确认登录启动设置时提供 Windows 对应的系统指引', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
+    } as unknown as Pick<IpcMain, 'handle'>
+    registerTaskHelperIpcHandlers(ipcMain, database, {
+      platform: 'win32',
+      launchAtLogin: { get: () => false, set: () => false }
+    })
+    const api = createTaskHelperApi(async (channel, ...args) =>
+      handlers.get(channel)?.({}, ...args)
+    )
+
+    expect(await api.settings.setLaunchAtLogin({ enabled: true })).toMatchObject({
+      ok: false,
+      error: {
+        code: 'INTERNAL',
+        message: 'Windows 未确认登录启动设置，请检查系统设置中的启动应用。'
+      }
+    })
+  })
+
   it('通过 preload IPC 创建附件任务和子任务，并执行归档恢复', async () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {

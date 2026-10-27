@@ -104,6 +104,7 @@ app.whenReady().then(() => {
     }
   })
   registerTaskHelperIpcHandlers(ipcMain, database, {
+    platform: process.platform,
     reminderScheduler,
     attachmentFiles: {
       chooseRootDirectory: async () => {

@@ -14,6 +14,7 @@ import { registerGroupIpcHandlers } from './groups'
 type IpcRegistry = Pick<IpcMain, 'handle'>
 
 export interface IpcIntegrations {
+  platform?: NodeJS.Platform
   reminderScheduler?: ReminderScheduler
   launchAtLogin?: { get(): boolean; set(enabled: boolean): boolean }
   attachmentFiles?: {
@@ -275,11 +276,17 @@ export function registerTaskHelperIpcHandlers(
     try {
       const applied = integrations.launchAtLogin?.set(input.enabled)
       if (integrations.launchAtLogin && applied !== input.enabled) {
+        const message =
+          integrations.platform === 'win32'
+            ? 'Windows 未确认登录启动设置，请检查系统设置中的启动应用。'
+            : integrations.platform === 'darwin'
+              ? 'macOS 未确认开机启动设置，请检查系统设置中的登录项。'
+              : '系统未确认登录启动设置，请检查系统的启动应用设置。'
         return {
           ok: false,
           error: {
             code: 'INTERNAL',
-            message: 'macOS 未确认开机启动设置，请检查系统设置中的登录项。'
+            message
           }
         }
       }
