@@ -26,6 +26,7 @@ macOS 临时清单 MVP 主流程已实现。提醒仅进入应用内“通知”
 - 本次全量验证：17 个测试文件、87 项单元与界面行为测试通过；`npm run typecheck`、`npm run lint -- --quiet`、`npm run build`、`npm run build:mac` 和 `git diff --check` 均通过。
 - 当前源码 macOS arm64 应用由 Apple Development 证书签名；`codesign --verify --deep --strict` 通过，包内首次启动创建 SQLite v4 数据库。此验收构建关闭了可信时间戳且未公证，不作为分发产物。
 - `codex mcp list` 确认 `electron-debug` 已启用，项目依赖为 `electron-debug@5.0.0`。MCP 返回版本 `1.10.0` 和工具表；已将 `ELECTRON_PATH` 指向项目内 Electron 可执行文件写入 MCP 配置。配置该路径后 `doctor` 与 `start_app` 均通过；MCP 启动项目窗口后读取页面内容，控制台错误为 0。Codex 当前会话尚未自动暴露该 MCP 工具，需重新加载 MCP 配置后使用。
+- 当前源码签名 macOS 包以隔离 `userData` 通过 Electron 调试 MCP 启动；登录启动设置先开启并从 Electron API 读回 `true`，再关闭并读回 `false`，控制台错误为 0。真实注销并登录后的自动启动仍未验证。
 - 实际 Electron 页面显示暗色系统外观、中文分组工作台、空状态及分组创建结果。
 - 较早的 `dist/mac-arm64` 产物已确认落后于当前源代码（仍为 SQLite v1），不作为本次验收依据；当前代码另行打包到隔离目录并启动验证。
 - 打包版关闭窗口后应用仍驻留；重新激活应用会重建主窗口，未再出现主进程异常。
@@ -55,7 +56,7 @@ macOS 临时清单 MVP 主流程已实现。提醒仅进入应用内“通知”
 
 ## 外部验收条件
 
-- 登录启动开关已与 `app.getLoginItemSettings()` 交叉验证并恢复原关闭状态；真实注销/登录后的自动启动尚未验证。
+- 登录启动开关已在当前源码签名包中与 Electron 的系统状态读取交叉验证，并恢复为关闭；真实注销/登录后的自动启动尚未验证。
 - 完整退出期间错过提醒后的启动补发已在当前源码 Electron 隔离数据中逐项观察；单元测试与真实重启均确认至多一次。
 - 验收签名包使用 Apple Development 证书且本地验证通过，但构建时关闭可信时间戳、未公证；分发安装和 Gatekeeper 验收尚未覆盖。
 - Windows 未在当前 macOS 环境验证。
