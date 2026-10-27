@@ -1,4 +1,14 @@
-import { app, shell, BrowserWindow, dialog, ipcMain, Notification } from 'electron'
+import {
+  app,
+  shell,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  Notification,
+  Tray
+} from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -6,6 +16,7 @@ import { createAppDatabase } from './database'
 import { registerTaskHelperIpcHandlers } from './ipc'
 import { createReminderScheduler } from './reminders'
 import { createReminderTargetDispatcher, registerReminderWindowCleanup } from './reminder-targets'
+import { registerWindowLifecycle } from './window-lifecycle'
 
 let database: ReturnType<typeof createAppDatabase> | undefined
 let reminderScheduler: ReturnType<typeof createReminderScheduler> | undefined
@@ -125,7 +136,19 @@ app.whenReady().then(() => {
     }
   })
   reminderScheduler.start()
-  createWindow()
+  const window = createWindow()
+  registerWindowLifecycle({
+    platform: process.platform,
+    window,
+    app,
+    createTray: () =>
+      new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 })),
+    setTrayMenu: (tray, actions) => {
+      const menu = Menu.buildFromTemplate(actions.map(({ label, click }) => ({ label, click })))
+      const nativeTray = tray as Tray
+      nativeTray.setContextMenu(menu)
+    }
+  })
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
