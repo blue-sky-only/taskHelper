@@ -90,7 +90,7 @@ export function createReminderService(database: Database.Database): ReminderServ
 
 export function createReminderScheduler(
   database: Database.Database,
-  send: (notice: ReminderNotification) => void
+  onNotificationsChanged: () => void
 ): ReminderScheduler {
   let timer: ReturnType<typeof setTimeout> | undefined
   let started = false
@@ -133,13 +133,12 @@ export function createReminderScheduler(
       for (const notice of notices)
         insert.run(notice.id, notice.targetType, notice.itemId, notice.triggeredAt)
     })()
-    notices.forEach((notice) => {
-      try {
-        send(notice)
-      } catch {
-        // 系统通知不可用时，已持久化的应用内通知仍然可见。
-      }
-    })
+    if (notices.length === 0) return
+    try {
+      onNotificationsChanged()
+    } catch {
+      // 提醒已持久化，界面下次读取时仍可查看。
+    }
   }
 
   function scheduleNext(): void {

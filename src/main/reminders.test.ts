@@ -87,7 +87,7 @@ describe('提醒记录与调度', () => {
     scheduler.stop()
   })
 
-  it('系统通知发送失败时仍保留应用内提醒记录', () => {
+  it('应用内列表刷新失败时仍保留已持久化的提醒记录', () => {
     const item = items.create({
       groupId,
       title: '系统提醒失败',
@@ -97,7 +97,7 @@ describe('提醒记录与调度', () => {
     if (!item.ok) throw new Error('测试事项应创建成功')
     vi.setSystemTime(new Date('2026-10-27T10:00:00.000Z'))
     const scheduler = createReminderScheduler(database, () => {
-      throw new Error('系统通知不可用')
+      throw new Error('窗口已关闭')
     })
 
     expect(() => scheduler.start()).not.toThrow()
@@ -105,6 +105,40 @@ describe('提醒记录与调度', () => {
       ok: true,
       data: [{ itemId: item.data.id, itemTitle: '系统提醒失败' }]
     })
+    scheduler.stop()
+  })
+
+  it('同一时刻的多条提醒只刷新一次应用内通知列表', () => {
+    const first = items.create({
+      groupId,
+      title: '第一条提醒',
+      dueAt: '2026-10-28T10:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z'
+    })
+    const second = items.create({
+      groupId,
+      title: '第二条提醒',
+      dueAt: '2026-10-28T11:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z'
+    })
+    if (!first.ok || !second.ok) throw new Error('测试事项应创建成功')
+    vi.setSystemTime(new Date('2026-10-27T10:00:00.000Z'))
+    const onNotificationsChanged = vi.fn()
+    const scheduler = createReminderScheduler(database, onNotificationsChanged)
+
+    scheduler.start()
+
+    expect(onNotificationsChanged).toHaveBeenCalledOnce()
+    const listed = createReminderService(database).listNotifications()
+    if (!listed.ok) throw new Error('应用内提醒应读取成功')
+    expect(
+      listed.data.map(({ itemId, itemTitle }) => ({ itemId, itemTitle }))
+    ).toEqual(
+      expect.arrayContaining([
+        { itemId: first.data.id, itemTitle: '第一条提醒' },
+        { itemId: second.data.id, itemTitle: '第二条提醒' }
+      ])
+    )
     scheduler.stop()
   })
 
@@ -149,15 +183,11 @@ describe('提醒记录与调度', () => {
     })
     if (!subtask.ok) throw new Error('子任务应创建成功')
     vi.setSystemTime(new Date('2026-10-27T10:00:00.000Z'))
-    const send = vi.fn()
-    const scheduler = createReminderScheduler(database, send)
+    const onNotificationsChanged = vi.fn()
+    const scheduler = createReminderScheduler(database, onNotificationsChanged)
     scheduler.start()
 
-    expect(send).toHaveBeenCalledTimes(2)
-    expect(send.mock.calls.map(([notice]) => notice.targetType).sort()).toEqual([
-      'attachmentTask',
-      'subtask'
-    ])
+    expect(onNotificationsChanged).toHaveBeenCalledOnce()
     const listed = createReminderService(database).listNotifications()
     if (!listed.ok) throw new Error('应用内提醒应读取成功')
     expect(

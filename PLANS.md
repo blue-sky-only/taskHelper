@@ -8,15 +8,15 @@
 
 | 优先级 | 阶段              | 状态   | 交付                                                                                                                                                            |
 | ------ | ----------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P0     | macOS MVP 收尾    | 进行中 | 当前源码签名包真实事项闭环、提醒调度和应用内通知跳转已验证；完整退出期间错过后启动补发已真实验证且再次重启不重复。仍待观察系统通知中心、系统通知点击和注销/登录启动。 |
+| P0     | macOS MVP 收尾    | 进行中 | 当前源码签名包真实事项闭环、应用内提醒列表和提醒跳转已验证；完整退出期间错过后启动补发已真实验证且再次重启不重复。仍待验证后台到期列表刷新和注销/登录启动。 |
 | P1     | 附件任务数据/API  | 已完成 | SQLite v1→v4 迁移、附件任务/子任务服务、类型化 preload/IPC 和主进程目录创建工作流已实现。                                                                       |
 | P2     | 任务文件夹与资料  | 已完成 | 当前源码签名包已通过根目录选择、任务目录/说明生成、文本和图片导入、哈希副本核对、重名自动改名、图片行内展示、默认应用打开及文件管理器打开目录验收；当前源码 Electron 页面已通过 Finder 复制、Command+V、临时清单创建、资料导入和哈希核对完成端到端验收，资料详情区粘贴也已验证。Windows 原生粘贴列入 P7 实机验收。 |
 | P3     | 附件任务工作台    | 已完成 | 双列工作区、任务创建/编辑/详情、子任务维护、资料预览、任务/子任务提醒、满足条件后的确认归档、任务说明同步及归档筛选/恢复已实现。                                |
 | P4     | Markdown 任务说明 | 已完成 | 主进程从数据库生成 `任务说明.md`，随任务、子任务和资料变更重写；仅使用任务文件夹内的相对资料链接，不读取外部修改。                                              |
 | P5     | 全局标签          | 已完成 | 标签服务与类型化 API 已接入；附件任务编辑页可多选、创建、改名和二次确认删除，删除仅解除关联，标签显示在任务列表与详情。                                         |
 | P6     | 手动主题          | 已完成 | 设置可选择并保存跟随系统、浅色、深色；系统模式即时响应系统外观，CSS 令牌控制页面、弹层、标签和焦点颜色。                                                        |
-| P7     | Windows 平台      | 进行中 | Windows 托盘生命周期、登录启动失败指引已实现并通过行为测试；x64/ARM64 NSIS 安装包已交叉构建，仍需 Windows 实机验收安装、通知、登录启动、文件操作、Ctrl+V 粘贴与托盘交互。 |
-| P8     | 完整产品交付      | 进行中 | 已按需求和设计验收清单建立场景矩阵；macOS 系统通知中心/点击、注销登录启动及 Windows 实机矩阵仍待完成。                                                          |
+| P7     | Windows 平台      | 进行中 | Windows 托盘生命周期、登录启动失败指引已实现并通过行为测试；x64/ARM64 NSIS 安装包已交叉构建，仍需 Windows 实机验收安装、应用内提醒、登录启动、文件操作、Ctrl+V 粘贴与托盘交互。 |
+| P8     | 完整产品交付      | 进行中 | 已按需求和设计验收清单建立场景矩阵；macOS 后台提醒列表刷新、注销登录启动及 Windows 实机矩阵仍待完成。                                                          |
 
 ## 类型化 API 契约
 
@@ -24,7 +24,7 @@
 
 - `groups.list()`、`create({ name })`、`rename({ id, name })`、`delete({ id })`。
 - `temporaryItems.list({ groupId })`、`create({ groupId, title, dueAt, reminderAt })`、`update({ id, title, dueAt, reminderAt })`、`delete({ id })`、`setCompleted({ id, completed })`。
-- `archives.listTemporary({ groupId? })`、`restoreTemporary({ id })`；通知通过 `reminders.listNotifications()` 查询，并提供系统通知打开目标和通知变化订阅。
+- `archives.listTemporary({ groupId? })`、`restoreTemporary({ id })`；应用内通知通过 `reminders.listNotifications()` 查询，并通过通知变化订阅刷新。
 - `attachmentTasks.list({ groupId, includeArchived? })`、`get({ id })`、`create(input)`、`update(input)`、`setCompleted({ id, completed })`、`archive({ id })`、`restore({ id })`、`setTags({ taskId, tagIds })`。
 - `subtasks.list({ taskId })`、`create(input)`、`update(input)`、`setCompleted({ id, completed })`、`delete({ id })`。
 - `files.chooseRootDirectory()` 返回更新后的设置；`chooseAndAddToTask({ taskId })`、`addDroppedToTask({ taskId, files })`、`addPathsToTask({ taskId, paths })` 导入资料；`readClipboardFiles()` 读取本机文件剪贴板；`list({ taskId })`、`previewImage({ id })`、`open({ id })`、`openTaskFolder({ taskId })` 管理资料查看与打开。
@@ -37,5 +37,5 @@
 
 - 每个业务规则先写行为测试并确认测试失败，再实现。
 - 文件操作在临时目录测试复制、重名、失败与路径约束；Markdown 测试生成内容、相对链接、外部修改隔离和越界路径拒绝；真实页面再验证系统对话框、两处拖放/粘贴、临时清单建任务和系统默认应用打开。
-- macOS 与 Windows 分别验证系统托盘/关窗、通知、登录启动和路径行为；当前机器无法运行的 Windows 场景明确标为未验证，不以模拟测试代替平台验收。
+- macOS 与 Windows 分别验证托盘/关窗、应用内提醒列表、登录启动和路径行为；当前机器无法运行的 Windows 场景明确标为未验证，不以模拟测试代替平台验收。
 - 每完成一个可独立验收的阶段后，以单独的中文提交交付，并同步更新 `docs/MVP_TODO.md`、`PROGRESS.md`、`MEMORY.md`、`docs/requirements.md` 或 `DESIGN.md`。

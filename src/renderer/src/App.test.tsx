@@ -128,7 +128,6 @@ function makeApi(overrides: Record<string, unknown> = {}): {
     },
     reminders: {
       listNotifications: vi.fn(async () => empty<never[]>()),
-      onOpenItem: vi.fn(() => () => undefined),
       onNotificationsChanged: vi.fn(() => () => undefined)
     },
     settings: {
@@ -265,6 +264,16 @@ describe('TaskHelper 主界面', () => {
 
     await waitFor(() => expect(api.settings.setTheme).toHaveBeenCalledWith({ theme: 'dark' }))
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'))
+  })
+
+  it('设置说明提醒只进入应用内通知列表，不使用系统通知', async () => {
+    const user = userEvent.setup()
+    makeApi()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /设置/ }))
+
+    expect(screen.getByText(/提醒到期后仅显示在 TaskHelper 的“通知”列表/)).toBeTruthy()
+    expect(screen.queryByText(/系统设置.*通知/)).toBeNull()
   })
 
   it('创建附件任务时可选择已有全局标签并保存关联', async () => {
@@ -595,7 +604,6 @@ describe('TaskHelper 主界面', () => {
             }
           ]
         })),
-        onOpenItem: vi.fn(() => () => undefined),
         onNotificationsChanged: vi.fn(() => () => undefined)
       },
       temporaryItems: {
@@ -626,7 +634,6 @@ describe('TaskHelper 主界面', () => {
     makeApi({
       reminders: {
         listNotifications: vi.fn(async () => ({ ok: true, data: notifications })),
-        onOpenItem: vi.fn(() => () => undefined),
         onNotificationsChanged: vi.fn((listener: () => void) => {
           notifyChanged = listener
           return () => {

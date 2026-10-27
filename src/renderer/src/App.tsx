@@ -11,7 +11,6 @@ import type {
   ThemePreference,
   TemporaryItem
 } from '../../shared/api'
-import type { ReminderOpenTarget } from '../../shared/api'
 
 type View = 'list' | 'archive' | 'notifications' | 'settings'
 type ArchiveKind = 'temporary' | 'attachment'
@@ -102,6 +101,27 @@ function App(): React.JSX.Element {
   const selectedAttachmentTask =
     attachmentTasks.find((task) => task.id === selectedAttachmentTaskId) ?? null
 
+  const openItem = useCallback(
+    (target: Pick<ReminderNotification, 'groupId' | 'itemId' | 'targetType' | 'parentTaskId'>) => {
+      setSelectedGroupId(target.groupId)
+      if (target.targetType === 'attachmentTask' || target.targetType === 'subtask') {
+        setSelectedAttachmentTaskId(
+          target.targetType === 'subtask' ? (target.parentTaskId ?? null) : target.itemId
+        )
+        setFocusSubtaskId(target.targetType === 'subtask' ? target.itemId : null)
+        lastScrolledSubtaskId.current = null
+        setFocusItemId(null)
+      } else {
+        setSelectedAttachmentTaskId(null)
+        setFocusSubtaskId(null)
+        setFocusItemId(target.itemId)
+        lastScrolledItemId.current = null
+      }
+      setView('list')
+    },
+    []
+  )
+
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme
   }, [settings.theme])
@@ -127,26 +147,6 @@ function App(): React.JSX.Element {
   useEffect(() => {
     void Promise.resolve().then(loadGroups)
   }, [loadGroups])
-
-  const openItem = useCallback((target: ReminderOpenTarget) => {
-    setSelectedGroupId(target.groupId)
-    if (target.targetType === 'attachmentTask' || target.targetType === 'subtask') {
-      setSelectedAttachmentTaskId(
-        target.targetType === 'subtask' ? (target.parentTaskId ?? null) : target.itemId
-      )
-      setFocusSubtaskId(target.targetType === 'subtask' ? target.itemId : null)
-      lastScrolledSubtaskId.current = null
-      setFocusItemId(null)
-    } else {
-      setSelectedAttachmentTaskId(null)
-      setFocusSubtaskId(null)
-      setFocusItemId(target.itemId)
-      lastScrolledItemId.current = null
-    }
-    setView('list')
-  }, [])
-
-  useEffect(() => api.reminders.onOpenItem(openItem), [api, openItem])
 
   useEffect(
     () =>
@@ -1409,14 +1409,7 @@ function App(): React.JSX.Element {
                     <button
                       className="notice-link"
                       aria-label={`打开提醒：${notice.itemTitle}`}
-                      onClick={() =>
-                        openItem({
-                          groupId: notice.groupId,
-                          itemId: notice.itemId,
-                          targetType: notice.targetType,
-                          parentTaskId: notice.parentTaskId
-                        })
-                      }
+                      onClick={() => openItem(notice)}
                     >
                       <span className="item-title">{notice.itemTitle}</span>
                       <span className="item-meta">
@@ -1465,8 +1458,7 @@ function App(): React.JSX.Element {
               </select>
             </div>
             <div className="settings-note">
-              清单数据只保存在这台 Mac 上。若未收到提醒，请在系统设置的“通知”中允许
-              TaskHelper；开发运行版需要签名后才能通过 macOS 通知服务。
+              提醒到期后仅显示在 TaskHelper 的“通知”列表中，不发送系统通知。
             </div>
           </section>
         )}

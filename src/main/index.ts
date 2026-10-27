@@ -7,7 +7,6 @@ import {
   ipcMain,
   Menu,
   nativeImage,
-  Notification,
   Tray
 } from 'electron'
 import { join } from 'path'
@@ -16,16 +15,13 @@ import icon from '../../resources/icon.png?asset'
 import { createAppDatabase } from './database'
 import { registerTaskHelperIpcHandlers } from './ipc'
 import { createReminderScheduler } from './reminders'
-import { createReminderTargetDispatcher, registerReminderWindowCleanup } from './reminder-targets'
+import { createInAppReminderNotifier } from './in-app-reminder-notifier'
 import { registerWindowLifecycle } from './window-lifecycle'
 
 let database: ReturnType<typeof createAppDatabase> | undefined
 let reminderScheduler: ReturnType<typeof createReminderScheduler> | undefined
 let mainWindow: BrowserWindow | null = null
-const reminderTargets = createReminderTargetDispatcher((windowId, target) => {
-  const window = BrowserWindow.fromId(windowId)
-  if (window && !window.isDestroyed()) window.webContents.send('reminders:open-item', target)
-})
+const notifyInAppReminderList = createInAppReminderNotifier(() => mainWindow)
 
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -42,7 +38,6 @@ function createWindow(): BrowserWindow {
     }
   })
   mainWindow = window
-  registerReminderWindowCleanup(window, (windowId) => reminderTargets.forget(windowId))
   window.on('ready-to-show', () => window.show())
   window.on('closed', () => {
     if (mainWindow === window) mainWindow = null
@@ -60,50 +55,14 @@ function createWindow(): BrowserWindow {
   return window
 }
 
-function openReminderTarget(target: {
-  groupId: string
-  itemId: string
-  targetType?: 'temporaryItem' | 'attachmentTask' | 'subtask'
-  parentTaskId?: string | null
-}): void {
-  const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : createWindow()
-  window.show()
-  window.focus()
-  reminderTargets.enqueue(window.webContents.id, target)
-}
-
 app.whenReady().then(() => {
   if (is.dev) {
     void import('electron-debug').then(({ default: electronDebug }) => electronDebug())
   }
   electronApp.setAppUserModelId('com.taskhelper.app')
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
-  ipcMain.on('reminders:renderer-ready', (event) => reminderTargets.markReady(event.sender.id))
   database = createAppDatabase(join(app.getPath('userData'), 'taskhelper.sqlite'))
-  reminderScheduler = createReminderScheduler(database, (notice) => {
-    try {
-      if (Notification.isSupported()) {
-        const notification = new Notification({
-          title: notice.itemTitle,
-          body: `${notice.groupName} · 截止 ${new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(notice.triggeredAt))}`
-        })
-        notification.on('failed', (_event, reason) => console.error('系统通知发送失败：', reason))
-        notification.on('click', () =>
-          openReminderTarget({
-            groupId: notice.groupId,
-            itemId: notice.itemId,
-            targetType: notice.targetType,
-            parentTaskId: notice.parentTaskId
-          })
-        )
-        notification.show()
-      }
-    } finally {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('reminders:notifications-changed')
-      }
-    }
-  })
+  reminderScheduler = createReminderScheduler(database, notifyInAppReminderList)
   registerTaskHelperIpcHandlers(ipcMain, database, {
     platform: process.platform,
     reminderScheduler,

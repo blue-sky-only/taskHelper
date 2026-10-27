@@ -102,13 +102,6 @@ export interface AppSettings {
 
 export type ThemePreference = 'system' | 'light' | 'dark'
 
-export interface ReminderOpenTarget {
-  groupId: string
-  itemId: string
-  targetType?: 'temporaryItem' | 'attachmentTask' | 'subtask'
-  parentTaskId?: string | null
-}
-
 export interface TaskHelperApi {
   groups: {
     list(): Promise<ApiResult<Group[]>>
@@ -176,7 +169,6 @@ export interface TaskHelperApi {
   }
   reminders: {
     listNotifications(): Promise<ApiResult<ReminderNotification[]>>
-    onOpenItem(listener: (target: ReminderOpenTarget) => void): () => void
     onNotificationsChanged(listener: () => void): () => void
   }
   settings: {
@@ -188,13 +180,11 @@ export interface TaskHelperApi {
 }
 
 export type IpcInvoke = (channel: string, ...args: unknown[]) => Promise<unknown>
-export type IpcSubscribe = (listener: (target: ReminderOpenTarget) => void) => () => void
 export type IpcVoidSubscribe = (listener: () => void) => () => void
 export type IpcFilePathGetter = (file: File) => string
 
 export function createTaskHelperApi(
   invoke: IpcInvoke,
-  subscribe: IpcSubscribe = () => () => undefined,
   subscribeNotifications: IpcVoidSubscribe = () => () => undefined,
   getFilePath: IpcFilePathGetter = () => ''
 ): TaskHelperApi {
@@ -304,7 +294,6 @@ export function createTaskHelperApi(
     reminders: {
       listNotifications: () =>
         invoke('reminders:notifications:list') as Promise<ApiResult<ReminderNotification[]>>,
-      onOpenItem: (listener) => subscribe(listener),
       onNotificationsChanged: (listener) => subscribeNotifications(listener)
     },
     settings: {

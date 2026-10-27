@@ -358,7 +358,6 @@ describe('TaskHelper preload 与主进程业务接口', () => {
         return handler({}, ...args)
       },
       undefined,
-      undefined,
       () => sourcePath
     )
     const group = await api.groups.create({ name: '拖放测试' })
