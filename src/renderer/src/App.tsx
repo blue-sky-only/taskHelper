@@ -15,6 +15,17 @@ import type {
 
 type View = 'list' | 'calendar' | 'archive' | 'notifications' | 'settings'
 type ArchiveKind = 'temporary' | 'attachment'
+type CalendarMode = 'day' | 'week' | 'month' | 'year' | 'agenda' | 'multi-day' | 'multi-week'
+
+const calendarModes: { value: CalendarMode; label: string }[] = [
+  { value: 'day', label: '日' },
+  { value: 'week', label: '周' },
+  { value: 'month', label: '月' },
+  { value: 'year', label: '年' },
+  { value: 'agenda', label: '日程' },
+  { value: 'multi-day', label: '多日（5天）' },
+  { value: 'multi-week', label: '多周（2周）' }
+]
 type Dialog =
   | { kind: 'group'; group?: Group }
   | { kind: 'item'; item?: TemporaryItem }
@@ -56,19 +67,104 @@ function displayDate(value: string): string {
   }).format(new Date(value))
 }
 
-function getMonthGridRange(date: Date): { startAt: string; endAt: string } {
-  const first = new Date(date.getFullYear(), date.getMonth(), 1)
-  first.setDate(first.getDate() - first.getDay())
-  const end = new Date(first)
-  end.setDate(end.getDate() + 42)
-  return { startAt: first.toISOString(), endAt: end.toISOString() }
+function getCalendarRange(date: Date, mode: CalendarMode): { startAt: string; endAt: string } {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  let end: Date
+  switch (mode) {
+    case 'day':
+      end = new Date(start)
+      end.setDate(end.getDate() + 1)
+      break
+    case 'week':
+      start.setDate(start.getDate() - start.getDay())
+      end = new Date(start)
+      end.setDate(end.getDate() + 7)
+      break
+    case 'month':
+      start.setDate(1)
+      start.setDate(start.getDate() - start.getDay())
+      end = new Date(start)
+      end.setDate(end.getDate() + 42)
+      break
+    case 'year':
+      start.setMonth(0, 1)
+      end = new Date(start.getFullYear() + 1, 0, 1)
+      break
+    case 'agenda':
+      start.setDate(1)
+      end = new Date(start.getFullYear(), start.getMonth() + 1, 1)
+      break
+    case 'multi-day':
+      end = new Date(start)
+      end.setDate(end.getDate() + 5)
+      break
+    case 'multi-week':
+      start.setDate(start.getDate() - start.getDay())
+      end = new Date(start)
+      end.setDate(end.getDate() + 14)
+      break
+  }
+  return { startAt: start.toISOString(), endAt: end.toISOString() }
+}
+
+function shiftCalendarDate(date: Date, mode: CalendarMode, direction: -1 | 1): Date {
+  const next = new Date(date)
+  switch (mode) {
+    case 'day':
+      next.setDate(next.getDate() + direction)
+      break
+    case 'week':
+      next.setDate(next.getDate() + direction * 7)
+      break
+    case 'month':
+    case 'agenda':
+      next.setDate(1)
+      next.setMonth(next.getMonth() + direction)
+      break
+    case 'year':
+      next.setMonth(0, 1)
+      next.setFullYear(next.getFullYear() + direction)
+      break
+    case 'multi-day':
+      next.setDate(next.getDate() + direction * 5)
+      break
+    case 'multi-week':
+      next.setDate(next.getDate() + direction * 14)
+      break
+  }
+  return next
+}
+
+function datesInRange(range: { startAt: string; endAt: string }): Date[] {
+  const start = new Date(range.startAt)
+  const end = new Date(range.endAt)
+  const dates: Date[] = []
+  for (const day = new Date(start); day < end; day.setDate(day.getDate() + 1)) {
+    dates.push(new Date(day))
+  }
+  return dates
+}
+
+function formatDateRange(start: Date, endExclusive: Date): string {
+  const end = new Date(endExclusive)
+  end.setDate(end.getDate() - 1)
+  const formatter = new Intl.DateTimeFormat('zh-CN', {
+    year: start.getFullYear() === end.getFullYear() ? undefined : 'numeric',
+    month: 'numeric',
+    day: 'numeric'
+  })
+  return `${formatter.format(start)}–${formatter.format(end)}`
 }
 
 function localDayKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-function moveBefore<T extends { id: string }>(values: T[], draggedId: string, targetId: string): T[] {
+function moveBefore<T extends { id: string }>(
+  values: T[],
+  draggedId: string,
+  targetId: string
+): T[] {
   const from = values.findIndex(({ id }) => id === draggedId)
   const to = values.findIndex(({ id }) => id === targetId)
   if (from < 0 || to < 0 || from === to) return values
@@ -108,7 +204,8 @@ function App(): React.JSX.Element {
   const [archives, setArchives] = useState<TemporaryItem[]>([])
   const [attachmentArchives, setAttachmentArchives] = useState<AttachmentTask[]>([])
   const [calendarEntries, setCalendarEntries] = useState<CalendarEntry[]>([])
-  const [calendarMonth, setCalendarMonth] = useState(() => new Date())
+  const [calendarDate, setCalendarDate] = useState(() => new Date())
+  const [calendarMode, setCalendarMode] = useState<CalendarMode>('month')
   const [focusArchiveTaskId, setFocusArchiveTaskId] = useState<string | null>(null)
   const [fileDropActive, setFileDropActive] = useState(false)
   const [pendingAttachmentFiles, setPendingAttachmentFiles] = useState<File[]>([])
@@ -301,11 +398,11 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     if (view !== 'calendar') return
-    void api.calendar.list(getMonthGridRange(calendarMonth)).then((result) => {
+    void api.calendar.list(getCalendarRange(calendarDate, calendarMode)).then((result) => {
       if (result.ok) setCalendarEntries(result.data)
       else setError(result.error.message)
     })
-  }, [api, view, calendarMonth])
+  }, [api, view, calendarDate, calendarMode])
 
   useEffect(() => {
     if (
@@ -338,7 +435,8 @@ function App(): React.JSX.Element {
       !focusArchiveTaskId ||
       focusArchiveTaskId === lastScrolledArchiveTaskId.current ||
       !attachmentArchives.some((task) => task.id === focusArchiveTaskId)
-    ) return
+    )
+      return
     document.getElementById(`archive-task-${focusArchiveTaskId}`)?.scrollIntoView?.({
       behavior: 'smooth',
       block: 'center'
@@ -434,19 +532,68 @@ function App(): React.JSX.Element {
   }
 
   const monthTitle = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long' }).format(
-    calendarMonth
+    calendarDate
   )
-  const gridRange = getMonthGridRange(calendarMonth)
-  const gridStart = new Date(gridRange.startAt)
-  const monthDays = Array.from({ length: 42 }, (_, index) => {
-    const day = new Date(gridStart)
-    day.setDate(day.getDate() + index)
-    return day
-  })
+  const calendarRange = getCalendarRange(calendarDate, calendarMode)
+  const calendarDays = datesInRange(calendarRange)
+  const calendarRangeStart = new Date(calendarRange.startAt)
+  const calendarRangeEnd = new Date(calendarRange.endAt)
   const calendarEntriesByDay = new Map<string, CalendarEntry[]>()
   for (const entry of calendarEntries) {
     const key = localDayKey(new Date(entry.dueAt))
     calendarEntriesByDay.set(key, [...(calendarEntriesByDay.get(key) ?? []), entry])
+  }
+  const calendarTitle = (() => {
+    switch (calendarMode) {
+      case 'day':
+        return new Intl.DateTimeFormat('zh-CN', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+          weekday: 'long'
+        }).format(calendarDate)
+      case 'week':
+        return formatDateRange(calendarRangeStart, calendarRangeEnd)
+      case 'month':
+        return monthTitle
+      case 'year':
+        return `${calendarDate.getFullYear()}年`
+      case 'agenda':
+        return `${monthTitle}日程`
+      case 'multi-day':
+      case 'multi-week':
+        return formatDateRange(calendarRangeStart, calendarRangeEnd)
+    }
+  })()
+  const navigationLabels: Record<CalendarMode, { previous: string; next: string }> = {
+    day: { previous: '前一天', next: '后一天' },
+    week: { previous: '上一周', next: '下一周' },
+    month: { previous: '上个月', next: '下个月' },
+    year: { previous: '上一年', next: '下一年' },
+    agenda: { previous: '上个月', next: '下个月' },
+    'multi-day': { previous: '前五天', next: '后五天' },
+    'multi-week': { previous: '前两周', next: '后两周' }
+  }
+
+  function renderCalendarEntry(entry: CalendarEntry, showTime = false): React.JSX.Element {
+    return (
+      <button
+        key={`${entry.kind}-${entry.id}`}
+        className={`calendar-entry ${showTime ? 'calendar-timeline-entry' : ''} ${entry.completedAt ? 'is-complete' : ''}`}
+        aria-label={`${entry.completedAt ? '已完成，' : ''}${entry.groupName}，${entry.title}`}
+        onClick={() => void openCalendarEntry(entry)}
+      >
+        {showTime && (
+          <time className="calendar-entry-time">
+            {new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' }).format(
+              new Date(entry.dueAt)
+            )}
+          </time>
+        )}
+        <span className="calendar-entry-group">{entry.groupName}</span>
+        <span className="calendar-entry-title">{entry.title}</span>
+      </button>
+    )
   }
 
   async function saveGroup(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -572,7 +719,9 @@ function App(): React.JSX.Element {
       })
       if (!imported.ok) setError(imported.error.message)
       else {
-        setError(imported.data.failed.map((failure) => `${failure.path}：${failure.message}`).join('；'))
+        setError(
+          imported.data.failed.map((failure) => `${failure.path}：${failure.message}`).join('；')
+        )
         await loadAttachmentDetails(taskId)
       }
       return
@@ -944,12 +1093,15 @@ function App(): React.JSX.Element {
               className="group-nav-item"
               key={group.id}
               onDragOver={(event) => {
-                if (event.dataTransfer.types.includes('application/x-taskhelper-order')) event.preventDefault()
+                if (event.dataTransfer.types.includes('application/x-taskhelper-order'))
+                  event.preventDefault()
               }}
               onDrop={(event) => {
                 event.preventDefault()
                 if (event.dataTransfer.getData('application/x-taskhelper-order') === 'group')
-                  void saveGroupsOrder(moveBefore(groups, event.dataTransfer.getData('text/plain'), group.id))
+                  void saveGroupsOrder(
+                    moveBefore(groups, event.dataTransfer.getData('text/plain'), group.id)
+                  )
               }}
             >
               <button
@@ -964,10 +1116,26 @@ function App(): React.JSX.Element {
                 draggable
                 aria-label={`拖动分组：${group.name}`}
                 onDragStart={(event) => startReorderDrag(event, 'group', group.id)}
-              >⋮⋮</button>
+              >
+                ⋮⋮
+              </button>
               <span className="order-keyboard-actions">
-                <button className="order-button" aria-label={`上移分组：${group.name}`} disabled={index === 0} onClick={() => void saveGroupsOrder(moveBy(groups, index, -1))}>↑</button>
-                <button className="order-button" aria-label={`下移分组：${group.name}`} disabled={index === groups.length - 1} onClick={() => void saveGroupsOrder(moveBy(groups, index, 1))}>↓</button>
+                <button
+                  className="order-button"
+                  aria-label={`上移分组：${group.name}`}
+                  disabled={index === 0}
+                  onClick={() => void saveGroupsOrder(moveBy(groups, index, -1))}
+                >
+                  ↑
+                </button>
+                <button
+                  className="order-button"
+                  aria-label={`下移分组：${group.name}`}
+                  disabled={index === groups.length - 1}
+                  onClick={() => void saveGroupsOrder(moveBy(groups, index, 1))}
+                >
+                  ↓
+                </button>
               </span>
             </div>
           ))}
@@ -1048,44 +1216,248 @@ function App(): React.JSX.Element {
             <header className="page-header calendar-header">
               <div>
                 <div className="eyebrow">全部分组</div>
-                <h1>{monthTitle}</h1>
+                <h1>{calendarTitle}</h1>
               </div>
-              <div className="calendar-navigation" aria-label="日历导航">
-                <button className="quiet-button" aria-label="上个月" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button>
-                <button className="quiet-button" aria-label="今天" onClick={() => setCalendarMonth(new Date())}>今天</button>
-                <button className="quiet-button" aria-label="下个月" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button>
+              <div className="calendar-toolbar">
+                <select
+                  className="calendar-view-select"
+                  aria-label="日历视图"
+                  value={calendarMode}
+                  onChange={(event) => {
+                    setCalendarMode(event.target.value as CalendarMode)
+                    setError('')
+                  }}
+                >
+                  {calendarModes.map((mode) => (
+                    <option value={mode.value} key={mode.value}>
+                      {mode.label}
+                    </option>
+                  ))}
+                </select>
+                <div className="calendar-navigation" aria-label="日历导航">
+                  <button
+                    className="quiet-button"
+                    aria-label={navigationLabels[calendarMode].previous}
+                    onClick={() =>
+                      setCalendarDate((date) => shiftCalendarDate(date, calendarMode, -1))
+                    }
+                  >
+                    ‹
+                  </button>
+                  <button
+                    className="quiet-button"
+                    aria-label="今天"
+                    onClick={() => setCalendarDate(new Date())}
+                  >
+                    今天
+                  </button>
+                  <button
+                    className="quiet-button"
+                    aria-label={navigationLabels[calendarMode].next}
+                    onClick={() =>
+                      setCalendarDate((date) => shiftCalendarDate(date, calendarMode, 1))
+                    }
+                  >
+                    ›
+                  </button>
+                </div>
               </div>
             </header>
-            <div className="calendar-weekdays" aria-hidden="true">
-              {['周日', '周一', '周二', '周三', '周四', '周五', '周六'].map((weekday) => (
-                <span key={weekday}>{weekday}</span>
-              ))}
-            </div>
-            <div className="calendar-grid" role="grid" aria-label={`${monthTitle}月历`}>
-              {monthDays.map((day) => {
-                const key = localDayKey(day)
-                const entries = calendarEntriesByDay.get(key) ?? []
-                const today = localDayKey(day) === localDayKey(new Date())
-                return (
-                  <div className={`calendar-day ${day.getMonth() === calendarMonth.getMonth() ? '' : 'is-adjacent'} ${today ? 'is-today' : ''}`} role="gridcell" key={key}>
-                    <span className="calendar-day-number">{day.getDate()}</span>
-                    <div className="calendar-day-entries">
-                      {entries.map((entry) => (
-                        <button
-                          key={`${entry.kind}-${entry.id}`}
-                          className={`calendar-entry ${entry.completedAt ? 'is-complete' : ''}`}
-                          aria-label={`${entry.completedAt ? '已完成，' : ''}${entry.groupName}，${entry.title}`}
-                          onClick={() => void openCalendarEntry(entry)}
-                        >
-                          <span className="calendar-entry-group">{entry.groupName}</span>
-                          <span className="calendar-entry-title">{entry.title}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
+            {calendarMode === 'month' && (
+              <>
+                <div className="calendar-weekdays" aria-hidden="true">
+                  {['周日', '周一', '周二', '周三', '周四', '周五', '周六'].map((weekday) => (
+                    <span key={weekday}>{weekday}</span>
+                  ))}
+                </div>
+                <div className="calendar-grid" role="grid" aria-label={`${monthTitle}月历`}>
+                  {calendarDays.map((day) => {
+                    const key = localDayKey(day)
+                    const today = key === localDayKey(new Date())
+                    return (
+                      <div
+                        className={`calendar-day ${day.getMonth() === calendarDate.getMonth() ? '' : 'is-adjacent'} ${today ? 'is-today' : ''}`}
+                        role="gridcell"
+                        key={key}
+                      >
+                        <span className="calendar-day-number">{day.getDate()}</span>
+                        <div className="calendar-day-entries">
+                          {(calendarEntriesByDay.get(key) ?? []).map((entry) =>
+                            renderCalendarEntry(entry)
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+            {calendarMode === 'multi-week' && (
+              <>
+                <div className="calendar-weekdays" aria-hidden="true">
+                  {['周日', '周一', '周二', '周三', '周四', '周五', '周六'].map((weekday) => (
+                    <span key={weekday}>{weekday}</span>
+                  ))}
+                </div>
+                <div
+                  className="calendar-grid calendar-two-week-grid"
+                  role="grid"
+                  aria-label={`${calendarTitle}两周日历`}
+                >
+                  {calendarDays.map((day) => {
+                    const key = localDayKey(day)
+                    const today = key === localDayKey(new Date())
+                    const dayLabel =
+                      day.getMonth() === calendarDate.getMonth()
+                        ? String(day.getDate())
+                        : `${day.getMonth() + 1}/${day.getDate()}`
+                    return (
+                      <div
+                        className={`calendar-day ${today ? 'is-today' : ''}`}
+                        role="gridcell"
+                        key={key}
+                      >
+                        <span className="calendar-day-number">{dayLabel}</span>
+                        <div className="calendar-day-entries">
+                          {(calendarEntriesByDay.get(key) ?? []).map((entry) =>
+                            renderCalendarEntry(entry, true)
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+            {(calendarMode === 'day' ||
+              calendarMode === 'week' ||
+              calendarMode === 'multi-day') && (
+              <div className="calendar-time-scroll">
+                <div
+                  className="calendar-time-grid"
+                  role="region"
+                  aria-label={`${calendarTitle}日程`}
+                  style={{ '--calendar-columns': calendarDays.length } as React.CSSProperties}
+                >
+                  {calendarDays.map((day) => {
+                    const key = localDayKey(day)
+                    const dayEntries = calendarEntriesByDay.get(key) ?? []
+                    const today = key === localDayKey(new Date())
+                    return (
+                      <section
+                        className={`calendar-time-day ${today ? 'is-today' : ''}`}
+                        key={key}
+                        aria-label={new Intl.DateTimeFormat('zh-CN', {
+                          month: 'long',
+                          day: 'numeric',
+                          weekday: 'long'
+                        }).format(day)}
+                      >
+                        <header className="calendar-time-day-header">
+                          <span>
+                            {new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(day)}
+                          </span>
+                          <strong>{day.getDate()}</strong>
+                        </header>
+                        {Array.from({ length: 24 }, (_, hour) => (
+                          <div className="calendar-hour-slot" role="row" key={hour}>
+                            <time>{String(hour).padStart(2, '0')}:00</time>
+                            <div className="calendar-hour-entries">
+                              {dayEntries
+                                .filter((entry) => new Date(entry.dueAt).getHours() === hour)
+                                .map((entry) => renderCalendarEntry(entry, true))}
+                            </div>
+                          </div>
+                        ))}
+                      </section>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+            {calendarMode === 'year' && (
+              <div
+                className="calendar-year-grid"
+                aria-label={`${calendarDate.getFullYear()}年全年概览`}
+              >
+                {Array.from({ length: 12 }, (_, month) => {
+                  const first = new Date(calendarDate.getFullYear(), month, 1)
+                  const days = Array.from(
+                    { length: new Date(calendarDate.getFullYear(), month + 1, 0).getDate() },
+                    (_, index) => new Date(calendarDate.getFullYear(), month, index + 1)
+                  )
+                  return (
+                    <section
+                      className="calendar-year-month"
+                      key={month}
+                      aria-label={`${month + 1}月`}
+                    >
+                      <h2>{month + 1}月</h2>
+                      <div className="calendar-year-days">
+                        {Array.from({ length: first.getDay() }, (_, index) => (
+                          <span
+                            className="calendar-year-day-placeholder"
+                            aria-hidden="true"
+                            key={`blank-${index}`}
+                          />
+                        ))}
+                        {days.map((day) => {
+                          const entries = calendarEntriesByDay.get(localDayKey(day)) ?? []
+                          return (
+                            <button
+                              className={`calendar-year-day ${entries.length > 0 && entries.every((entry) => entry.completedAt) ? 'is-complete' : ''}`}
+                              aria-label={`${new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(day)}，${entries.length}项任务`}
+                              title={
+                                entries
+                                  .map(({ groupName, title }) => `${groupName}：${title}`)
+                                  .join('；') || undefined
+                              }
+                              key={localDayKey(day)}
+                              onClick={() => {
+                                setCalendarDate(day)
+                                setCalendarMode('day')
+                              }}
+                            >
+                              <span>{day.getDate()}</span>
+                              {entries.length > 0 && <small>{entries.length}</small>}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  )
+                })}
+              </div>
+            )}
+            {calendarMode === 'agenda' && (
+              <div className="calendar-agenda" aria-label={`${monthTitle}日程列表`}>
+                {calendarDays
+                  .filter((day) => (calendarEntriesByDay.get(localDayKey(day)) ?? []).length > 0)
+                  .map((day) => {
+                    const key = localDayKey(day)
+                    return (
+                      <section className="calendar-agenda-day" key={key}>
+                        <h2>
+                          {new Intl.DateTimeFormat('zh-CN', {
+                            month: 'long',
+                            day: 'numeric',
+                            weekday: 'long'
+                          }).format(day)}
+                        </h2>
+                        <div>
+                          {(calendarEntriesByDay.get(key) ?? []).map((entry) =>
+                            renderCalendarEntry(entry, true)
+                          )}
+                        </div>
+                      </section>
+                    )
+                  })}
+                {!calendarEntries.some((entry) => {
+                  const date = new Date(entry.dueAt)
+                  return date >= calendarRangeStart && date < calendarRangeEnd
+                }) && <p className="calendar-empty">本月没有到期任务。</p>}
+              </div>
+            )}
           </section>
         )}
         {!loading && view === 'list' && selectedGroup && !selectedAttachmentTask && (
@@ -1188,12 +1560,22 @@ function App(): React.JSX.Element {
                         className={`item-row ${item.completedAt ? 'is-complete' : ''}`}
                         key={item.id}
                         onDragOver={(event) => {
-                          if (event.dataTransfer.types.includes('application/x-taskhelper-order')) event.preventDefault()
+                          if (event.dataTransfer.types.includes('application/x-taskhelper-order'))
+                            event.preventDefault()
                         }}
                         onDrop={(event) => {
-                          if (event.dataTransfer.getData('application/x-taskhelper-order') !== 'item') return
+                          if (
+                            event.dataTransfer.getData('application/x-taskhelper-order') !== 'item'
+                          )
+                            return
                           event.preventDefault()
-                          void saveItemsOrder(moveBefore(orderedItems, event.dataTransfer.getData('text/plain'), item.id))
+                          void saveItemsOrder(
+                            moveBefore(
+                              orderedItems,
+                              event.dataTransfer.getData('text/plain'),
+                              item.id
+                            )
+                          )
                         }}
                       >
                         <button
@@ -1218,9 +1600,30 @@ function App(): React.JSX.Element {
                           {displayDate(item.dueAt)}
                         </div>
                         <div className="item-actions">
-                          <button className="order-drag-handle" draggable aria-label={`拖动事项：${item.title}`} onDragStart={(event) => startReorderDrag(event, 'item', item.id)}>⋮⋮</button>
-                          <button className="order-button" aria-label={`上移事项：${item.title}`} disabled={index === 0} onClick={() => void saveItemsOrder(moveBy(orderedItems, index, -1))}>↑</button>
-                          <button className="order-button" aria-label={`下移事项：${item.title}`} disabled={index === orderedItems.length - 1} onClick={() => void saveItemsOrder(moveBy(orderedItems, index, 1))}>↓</button>
+                          <button
+                            className="order-drag-handle"
+                            draggable
+                            aria-label={`拖动事项：${item.title}`}
+                            onDragStart={(event) => startReorderDrag(event, 'item', item.id)}
+                          >
+                            ⋮⋮
+                          </button>
+                          <button
+                            className="order-button"
+                            aria-label={`上移事项：${item.title}`}
+                            disabled={index === 0}
+                            onClick={() => void saveItemsOrder(moveBy(orderedItems, index, -1))}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            className="order-button"
+                            aria-label={`下移事项：${item.title}`}
+                            disabled={index === orderedItems.length - 1}
+                            onClick={() => void saveItemsOrder(moveBy(orderedItems, index, 1))}
+                          >
+                            ↓
+                          </button>
                           <button
                             className="icon-button"
                             aria-label={`编辑${item.title}`}
@@ -1264,12 +1667,23 @@ function App(): React.JSX.Element {
                         className="attachment-task-row"
                         key={task.id}
                         onDragOver={(event) => {
-                          if (event.dataTransfer.types.includes('application/x-taskhelper-order')) event.preventDefault()
+                          if (event.dataTransfer.types.includes('application/x-taskhelper-order'))
+                            event.preventDefault()
                         }}
                         onDrop={(event) => {
-                          if (event.dataTransfer.getData('application/x-taskhelper-order') !== 'attachment-task') return
+                          if (
+                            event.dataTransfer.getData('application/x-taskhelper-order') !==
+                            'attachment-task'
+                          )
+                            return
                           event.preventDefault()
-                          void saveAttachmentTasksOrder(moveBefore(attachmentTasks, event.dataTransfer.getData('text/plain'), task.id))
+                          void saveAttachmentTasksOrder(
+                            moveBefore(
+                              attachmentTasks,
+                              event.dataTransfer.getData('text/plain'),
+                              task.id
+                            )
+                          )
                         }}
                       >
                         <button
@@ -1305,9 +1719,36 @@ function App(): React.JSX.Element {
                           {displayDate(task.dueAt)}
                         </div>
                         <div className="item-actions">
-                          <button className="order-drag-handle" draggable aria-label={`拖动附件任务：${task.title}`} onDragStart={(event) => startReorderDrag(event, 'attachment-task', task.id)}>⋮⋮</button>
-                          <button className="order-button" aria-label={`上移附件任务：${task.title}`} disabled={index === 0} onClick={() => void saveAttachmentTasksOrder(moveBy(attachmentTasks, index, -1))}>↑</button>
-                          <button className="order-button" aria-label={`下移附件任务：${task.title}`} disabled={index === attachmentTasks.length - 1} onClick={() => void saveAttachmentTasksOrder(moveBy(attachmentTasks, index, 1))}>↓</button>
+                          <button
+                            className="order-drag-handle"
+                            draggable
+                            aria-label={`拖动附件任务：${task.title}`}
+                            onDragStart={(event) =>
+                              startReorderDrag(event, 'attachment-task', task.id)
+                            }
+                          >
+                            ⋮⋮
+                          </button>
+                          <button
+                            className="order-button"
+                            aria-label={`上移附件任务：${task.title}`}
+                            disabled={index === 0}
+                            onClick={() =>
+                              void saveAttachmentTasksOrder(moveBy(attachmentTasks, index, -1))
+                            }
+                          >
+                            ↑
+                          </button>
+                          <button
+                            className="order-button"
+                            aria-label={`下移附件任务：${task.title}`}
+                            disabled={index === attachmentTasks.length - 1}
+                            onClick={() =>
+                              void saveAttachmentTasksOrder(moveBy(attachmentTasks, index, 1))
+                            }
+                          >
+                            ↓
+                          </button>
                         </div>
                       </li>
                     ))}

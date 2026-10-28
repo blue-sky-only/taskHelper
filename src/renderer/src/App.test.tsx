@@ -201,32 +201,227 @@ describe('TaskHelper 主界面', () => {
     expect(api.calendar.list).toHaveBeenCalledTimes(2)
   })
 
-  it('月历显示并置灰已完成事项和已归档附件任务，点击归档任务定位到归档页', async () => {
+  it('提供完整日历视图并按每种视图查询对应日期范围', async () => {
     const user = userEvent.setup()
-    const { api, item, attachmentTask, group } = makeApi()
-    const archivedTask = { ...attachmentTask, completedAt: group.updatedAt, archivedAt: group.updatedAt }
-    api.calendar.list = vi.fn(async () => ({
-      ok: true as const,
-      data: [
-        { id: item.id, groupId: group.id, groupName: group.name, title: item.title, kind: 'temporaryItem' as const, dueAt: item.dueAt, completedAt: group.updatedAt, archivedAt: null },
-        { id: archivedTask.id, groupId: group.id, groupName: group.name, title: archivedTask.title, kind: 'attachmentTask' as const, dueAt: archivedTask.dueAt, completedAt: archivedTask.completedAt, archivedAt: archivedTask.archivedAt }
-      ]
-    }))
-    api.attachmentTasks.list = vi.fn(async ({ includeArchived }: { groupId: string; includeArchived?: boolean }) => ({
-      ok: true as const,
-      data: includeArchived ? [archivedTask] : []
-    }))
+    const { api } = makeApi()
     render(<App />)
     await user.click(await screen.findByRole('button', { name: '日历' }))
 
-    const completedItem = await screen.findByRole('button', { name: `已完成，${group.name}，${item.title}` })
+    const selector = await screen.findByRole('combobox', { name: '日历视图' })
+    expect(
+      Array.from((selector as HTMLSelectElement).options).map((option) => option.textContent)
+    ).toEqual(['日', '周', '月', '年', '日程', '多日（5天）', '多周（2周）'])
+
+    const selectAndReadRange = async (
+      value: string,
+      callCount: number
+    ): Promise<{ startAt: string; endAt: string }> => {
+      await user.selectOptions(selector, value)
+      await waitFor(() => expect(api.calendar.list).toHaveBeenCalledTimes(callCount))
+      return vi.mocked(api.calendar.list).mock.calls[callCount - 1][0]
+    }
+
+    const localDaysBetween = (startAt: string, endAt: string): number => {
+      const start = new Date(startAt)
+      const end = new Date(endAt)
+      return (
+        (Date.UTC(end.getFullYear(), end.getMonth(), end.getDate()) -
+          Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) /
+        86_400_000
+      )
+    }
+
+    const dayRange = await selectAndReadRange('day', 2)
+    expect(localDaysBetween(dayRange.startAt, dayRange.endAt)).toBe(1)
+    expect(document.querySelectorAll('.calendar-time-day')).toHaveLength(1)
+
+    const weekRange = await selectAndReadRange('week', 3)
+    expect(new Date(weekRange.startAt).getDay()).toBe(0)
+    expect(localDaysBetween(weekRange.startAt, weekRange.endAt)).toBe(7)
+    expect(document.querySelectorAll('.calendar-time-day')).toHaveLength(7)
+
+    const monthRange = await selectAndReadRange('month', 4)
+    expect(localDaysBetween(monthRange.startAt, monthRange.endAt)).toBe(42)
+
+    const yearRange = await selectAndReadRange('year', 5)
+    expect(new Date(yearRange.startAt).getMonth()).toBe(0)
+    expect(new Date(yearRange.startAt).getDate()).toBe(1)
+    expect(new Date(yearRange.endAt).getFullYear()).toBe(
+      new Date(yearRange.startAt).getFullYear() + 1
+    )
+
+    const agendaRange = await selectAndReadRange('agenda', 6)
+    expect(new Date(agendaRange.startAt).getDate()).toBe(1)
+    expect(new Date(agendaRange.endAt).getDate()).toBe(1)
+    expect(new Date(agendaRange.endAt).getMonth()).toBe(
+      (new Date(agendaRange.startAt).getMonth() + 1) % 12
+    )
+
+    const multiDayRange = await selectAndReadRange('multi-day', 7)
+    expect(localDaysBetween(multiDayRange.startAt, multiDayRange.endAt)).toBe(5)
+    expect(document.querySelectorAll('.calendar-time-day')).toHaveLength(5)
+
+    const multiWeekRange = await selectAndReadRange('multi-week', 8)
+    expect(new Date(multiWeekRange.startAt).getDay()).toBe(0)
+    expect(localDaysBetween(multiWeekRange.startAt, multiWeekRange.endAt)).toBe(14)
+    expect(
+      screen.getByRole('grid', { name: /两周日历/ }).querySelectorAll('[role="gridcell"]')
+    ).toHaveLength(14)
+  })
+
+  it('年视图提供全年任务概览，点击日期进入当天视图', async () => {
+    const user = userEvent.setup()
+    const { api, item, group } = makeApi()
+    api.calendar.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        {
+          id: item.id,
+          groupId: group.id,
+          groupName: group.name,
+          title: item.title,
+          kind: 'temporaryItem' as const,
+          dueAt: item.dueAt,
+          completedAt: null,
+          archivedAt: null
+        }
+      ]
+    }))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '日历' }))
+    await user.selectOptions(await screen.findByRole('combobox', { name: '日历视图' }), 'year')
+
+    expect(await screen.findByRole('region', { name: '10月' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /2026年10月28日，1项任务/ })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /2026年10月28日，1项任务/ }))
+
+    expect(await screen.findByRole('region', { name: /日程/ })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: `${group.name}，${item.title}` })).toBeTruthy()
+  })
+
+  it('周视图导航按整周移动并保留周日开周', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '日历' }))
+    await user.selectOptions(await screen.findByRole('combobox', { name: '日历视图' }), 'week')
+    await waitFor(() => expect(api.calendar.list).toHaveBeenCalledTimes(2))
+    const initial = vi.mocked(api.calendar.list).mock.calls[1][0]
+
+    await user.click(screen.getByRole('button', { name: '上一周' }))
+    await waitFor(() => expect(api.calendar.list).toHaveBeenCalledTimes(3))
+    const previous = vi.mocked(api.calendar.list).mock.calls[2][0]
+    const previousStart = new Date(previous.startAt)
+    const initialStart = new Date(initial.startAt)
+    expect(previousStart.getDay()).toBe(0)
+    expect(
+      (Date.UTC(initialStart.getFullYear(), initialStart.getMonth(), initialStart.getDate()) -
+        Date.UTC(previousStart.getFullYear(), previousStart.getMonth(), previousStart.getDate())) /
+        86_400_000
+    ).toBe(7)
+  })
+
+  it('多周视图用周日开周的两行网格展示完整两周', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '日历' }))
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: '日历视图' }),
+      'multi-week'
+    )
+
+    const grid = await screen.findByRole('grid', { name: /两周日历/ })
+    expect(grid.querySelectorAll('[role="gridcell"]')).toHaveLength(14)
+    expect(document.querySelectorAll('.calendar-time-day')).toHaveLength(0)
+    expect(api.calendar.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('日程视图按日期列出任务且完成状态保持可识别', async () => {
+    const user = userEvent.setup()
+    const { api, item, group } = makeApi()
+    api.calendar.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        {
+          id: item.id,
+          groupId: group.id,
+          groupName: group.name,
+          title: item.title,
+          kind: 'temporaryItem' as const,
+          dueAt: item.dueAt,
+          completedAt: group.updatedAt,
+          archivedAt: null
+        }
+      ]
+    }))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '日历' }))
+    await user.selectOptions(await screen.findByRole('combobox', { name: '日历视图' }), 'agenda')
+
+    const entry = await screen.findByRole('button', {
+      name: `已完成，${group.name}，${item.title}`
+    })
+    expect(entry.className).toContain('is-complete')
+    expect(entry.closest('.calendar-agenda-day')).toBeTruthy()
+  })
+
+  it('月历显示并置灰已完成事项和已归档附件任务，点击归档任务定位到归档页', async () => {
+    const user = userEvent.setup()
+    const { api, item, attachmentTask, group } = makeApi()
+    const archivedTask = {
+      ...attachmentTask,
+      completedAt: group.updatedAt,
+      archivedAt: group.updatedAt
+    }
+    api.calendar.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        {
+          id: item.id,
+          groupId: group.id,
+          groupName: group.name,
+          title: item.title,
+          kind: 'temporaryItem' as const,
+          dueAt: item.dueAt,
+          completedAt: group.updatedAt,
+          archivedAt: null
+        },
+        {
+          id: archivedTask.id,
+          groupId: group.id,
+          groupName: group.name,
+          title: archivedTask.title,
+          kind: 'attachmentTask' as const,
+          dueAt: archivedTask.dueAt,
+          completedAt: archivedTask.completedAt,
+          archivedAt: archivedTask.archivedAt
+        }
+      ]
+    }))
+    api.attachmentTasks.list = vi.fn(
+      async ({ includeArchived }: { groupId: string; includeArchived?: boolean }) => ({
+        ok: true as const,
+        data: includeArchived ? [archivedTask] : []
+      })
+    )
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '日历' }))
+
+    const completedItem = await screen.findByRole('button', {
+      name: `已完成，${group.name}，${item.title}`
+    })
     expect(completedItem.className).toContain('is-complete')
-    const completedTask = screen.getByRole('button', { name: `已完成，${group.name}，${attachmentTask.title}` })
+    const completedTask = screen.getByRole('button', {
+      name: `已完成，${group.name}，${attachmentTask.title}`
+    })
     expect(completedTask.className).toContain('is-complete')
     await user.click(completedTask)
 
     expect(await screen.findByRole('heading', { name: '归档' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '附件任务' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: '附件任务' }).getAttribute('aria-pressed')).toBe(
+      'true'
+    )
     expect(await screen.findByText(attachmentTask.title)).toBeTruthy()
     expect(document.getElementById(`archive-task-${attachmentTask.id}`)).toBeTruthy()
   })
@@ -239,7 +434,10 @@ describe('TaskHelper 主界面', () => {
     const secondTask: AttachmentTask = { ...attachmentTask, id: 'attachment-2', title: '整理照片' }
     api.groups.list = vi.fn(async () => ({ ok: true as const, data: [group, secondGroup] }))
     api.temporaryItems.list = vi.fn(async () => ({ ok: true as const, data: [item, secondItem] }))
-    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask, secondTask] }))
+    api.attachmentTasks.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [attachmentTask, secondTask]
+    }))
     render(<App />)
     await screen.findByRole('heading', { name: group.name })
 
@@ -271,7 +469,9 @@ describe('TaskHelper 主界面', () => {
       effectAllowed: 'move',
       setData: (type: string, value: string) => stored.set(type, value),
       getData: (type: string) => stored.get(type) ?? '',
-      get types() { return [...stored.keys()] }
+      get types() {
+        return [...stored.keys()]
+      }
     }
     const handle = screen.getByRole('button', { name: `拖动分组：${group.name}` })
     const target = screen.getByRole('button', { name: secondGroup.name }).parentElement
@@ -289,8 +489,26 @@ describe('TaskHelper 主界面', () => {
     api.calendar.list = vi.fn(async () => ({
       ok: true as const,
       data: [
-        { id: item.id, groupId: group.id, groupName: group.name, title: item.title, kind: 'temporaryItem' as const, dueAt: item.dueAt, completedAt: null, archivedAt: null },
-        { id: attachmentTask.id, groupId: group.id, groupName: group.name, title: attachmentTask.title, kind: 'attachmentTask' as const, dueAt: attachmentTask.dueAt, completedAt: null, archivedAt: null }
+        {
+          id: item.id,
+          groupId: group.id,
+          groupName: group.name,
+          title: item.title,
+          kind: 'temporaryItem' as const,
+          dueAt: item.dueAt,
+          completedAt: null,
+          archivedAt: null
+        },
+        {
+          id: attachmentTask.id,
+          groupId: group.id,
+          groupName: group.name,
+          title: attachmentTask.title,
+          kind: 'attachmentTask' as const,
+          dueAt: attachmentTask.dueAt,
+          completedAt: null,
+          archivedAt: null
+        }
       ]
     }))
     api.temporaryItems.list = vi.fn(async () => ({ ok: true as const, data: [item] }))
@@ -302,7 +520,9 @@ describe('TaskHelper 主界面', () => {
     expect(await screen.findByRole('dialog', { name: '编辑事项' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: '取消' }))
     await user.click(await screen.findByRole('button', { name: '日历' }))
-    await user.click(await screen.findByRole('button', { name: `${group.name}，${attachmentTask.title}` }))
+    await user.click(
+      await screen.findByRole('button', { name: `${group.name}，${attachmentTask.title}` })
+    )
     expect(await screen.findByRole('heading', { name: attachmentTask.title })).toBeTruthy()
   })
 
@@ -601,7 +821,9 @@ describe('TaskHelper 主界面', () => {
     expect(within(dialog).getByLabelText('任务名称')).toHaveProperty('value', 'Finder 资料')
     expect(api.attachmentTasks.create).not.toHaveBeenCalled()
     expect(api.files.addDroppedToTask).not.toHaveBeenCalled()
-    await userEvent.setup().type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-30T09:00')
+    await userEvent
+      .setup()
+      .type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-30T09:00')
     await userEvent.setup().click(within(dialog).getByRole('button', { name: '保存任务' }))
 
     await waitFor(() =>
