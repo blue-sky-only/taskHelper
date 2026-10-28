@@ -36,6 +36,32 @@ describe('分组管理', () => {
     expect(groups.list()).toEqual({ ok: true, data: [] })
   })
 
+  it('按完整 ID 列表重排分组，新分组追加且拒绝不完整列表', () => {
+    const first = groups.create({ name: '第一组' })
+    const second = groups.create({ name: '第二组' })
+    const third = groups.create({ name: '第三组' })
+    if (!first.ok || !second.ok || !third.ok) throw new Error('测试分组应创建成功')
+
+    expect(groups.reorder({ orderedIds: [third.data.id, first.data.id, second.data.id] })).toEqual({
+      ok: true,
+      data: undefined
+    })
+    const appended = groups.create({ name: '末尾组' })
+    if (!appended.ok) throw new Error('新分组应创建成功')
+    expect(groups.list()).toMatchObject({
+      ok: true,
+      data: [third, first, second, appended].map((result) => result.data)
+    })
+    expect(groups.reorder({ orderedIds: [first.data.id, second.data.id] })).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION' }
+    })
+    expect(groups.reorder({ orderedIds: [first.data.id, first.data.id, second.data.id, third.data.id] })).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION' }
+    })
+  })
+
   it('重命名不存在的分组时返回未找到错误', () => {
     expect(groups.rename({ id: 'missing-group', name: '新名称' })).toMatchObject({
       ok: false,

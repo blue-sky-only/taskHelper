@@ -70,4 +70,10 @@ describe('附件任务主进程工作流', () => {
     })
     database.close()
   })
+
+  it('将附件任务顺序调整委托给任务服务', () => {
+    const { database, groupId, workflow } = fixture()
+    expect(workflow.reorder({ groupId, orderedIds: [] })).toEqual({ ok: true, data: undefined })
+    database.close()
+  })
 })

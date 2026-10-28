@@ -70,6 +70,50 @@ describe('附件任务与一层子任务', () => {
     database.close()
   })
 
+  it('重排未归档附件任务，完成任务可排序且恢复任务追加到末尾', () => {
+    const { database, groupId, folderPath } = fixture()
+    const tasks = createAttachmentTaskService(database)
+    const create = (id: string, dueAt: string): ReturnType<typeof tasks.create> =>
+      tasks.create({
+        id,
+        groupId,
+        title: id,
+        introduction: '',
+        content: '',
+        dueAt,
+        reminderAt: null,
+        folderPath: `${folderPath}-${id}`
+      })
+    const first = create('sort-1', '2026-11-03T10:00:00.000Z')
+    const second = create('sort-2', '2026-11-01T10:00:00.000Z')
+    const third = create('sort-3', '2026-11-02T10:00:00.000Z')
+    if (!first.ok || !second.ok || !third.ok) throw new Error('附件任务应创建成功')
+    tasks.setCompleted({ id: second.data.id, completed: true })
+
+    expect(tasks.reorder({ groupId, orderedIds: [third.data.id, first.data.id, second.data.id] })).toEqual({
+      ok: true,
+      data: undefined
+    })
+    expect(tasks.list({ groupId })).toMatchObject({
+      ok: true,
+      data: [{ id: third.data.id }, { id: first.data.id }, { id: second.data.id }]
+    })
+
+    tasks.setCompleted({ id: first.data.id, completed: true })
+    expect(tasks.archive({ id: first.data.id }).ok).toBe(true)
+    expect(tasks.reorder({ groupId, orderedIds: [third.data.id, first.data.id, second.data.id] })).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION' }
+    })
+    const restored = tasks.restore({ id: first.data.id })
+    if (!restored.ok) throw new Error('附件任务应恢复成功')
+    expect(tasks.list({ groupId })).toMatchObject({
+      ok: true,
+      data: [{ id: third.data.id }, { id: second.data.id }, { id: first.data.id }]
+    })
+    database.close()
+  })
+
   it('任务和所有子任务完成前拒绝归档；完成后可归档并恢复到未归档列表', () => {
     const { database, groupId, folderPath } = fixture()
     const tasks = createAttachmentTaskService(database)

@@ -66,18 +66,26 @@ describe('本机 SQLite 持久化', () => {
       );
       CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `)
-    const group = createGroupService(legacy).create({ name: '既有分组' })
-    if (!group.ok) throw new Error('有效分组应创建成功')
-    const item = createTemporaryItemService(legacy).create({
-      groupId: group.data.id,
-      title: '既有临时事项',
-      dueAt: '2026-10-30T09:00:00.000Z',
-      reminderAt: null
-    })
-    if (!item.ok) throw new Error('有效临时事项应创建成功')
+    const group = { id: 'legacy-group' }
+    const item = { id: 'legacy-item' }
+    legacy
+      .prepare('INSERT INTO groups (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run(group.id, '既有分组', '2026-10-27T08:00:00.000Z', '2026-10-27T08:00:00.000Z')
+    legacy
+      .prepare(`INSERT INTO temporary_items
+        (id, group_id, title, due_at, reminder_at, completed_at, created_at, updated_at)
+        VALUES (?, ?, ?, ?, NULL, NULL, ?, ?)`)
+      .run(
+        item.id,
+        group.id,
+        '既有临时事项',
+        '2026-10-30T09:00:00.000Z',
+        '2026-10-27T09:00:00.000Z',
+        '2026-10-27T09:00:00.000Z'
+      )
     legacy
       .prepare('INSERT INTO reminder_notifications (id, item_id, triggered_at) VALUES (?, ?, ?)')
-      .run('legacy-notice', item.data.id, '2026-10-30T08:00:00.000Z')
+      .run('legacy-notice', item.id, '2026-10-30T08:00:00.000Z')
     legacy.close()
 
     const upgraded = createAppDatabase(filename)
@@ -97,7 +105,7 @@ describe('本机 SQLite 持久化', () => {
         'attachment_task_tags'
       ])
     )
-    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3, 4])
+    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3, 4, 5])
     expect(upgraded.prepare("SELECT value FROM settings WHERE key = 'theme'").get()).toEqual({
       value: 'system'
     })
@@ -105,14 +113,14 @@ describe('本机 SQLite 持久化', () => {
       upgraded
         .prepare('SELECT target_type, target_id FROM reminder_notifications WHERE id = ?')
         .get('legacy-notice')
-    ).toEqual({ target_type: 'temporaryItem', target_id: item.data.id })
+    ).toEqual({ target_type: 'temporaryItem', target_id: item.id })
     expect(createGroupService(upgraded).list()).toMatchObject({
       ok: true,
-      data: [{ id: group.data.id, name: '既有分组' }]
+      data: [{ id: group.id, name: '既有分组' }]
     })
-    expect(createTemporaryItemService(upgraded).list({ groupId: group.data.id })).toMatchObject({
+    expect(createTemporaryItemService(upgraded).list({ groupId: group.id })).toMatchObject({
       ok: true,
-      data: [{ id: item.data.id, title: '既有临时事项' }]
+      data: [{ id: item.id, title: '既有临时事项' }]
     })
     upgraded.close()
   })

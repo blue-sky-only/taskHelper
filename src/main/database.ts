@@ -161,5 +161,47 @@ export function createAppDatabase(filename: string): Database.Database {
     })()
   }
 
+  const orderingMigration = database
+    .prepare('SELECT version FROM schema_migrations WHERE version = 5')
+    .get()
+  if (!orderingMigration) {
+    database.transaction(() => {
+      database.exec(`
+        ALTER TABLE groups ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE temporary_items ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE attachment_tasks ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+      `)
+
+      const assignOrder = (table: 'groups' | 'temporary_items' | 'attachment_tasks'): void => {
+        const groups = table === 'groups'
+        const rows = groups
+          ? (database.prepare('SELECT id FROM groups ORDER BY created_at, id').all() as Array<{id: string}>)
+          : (database
+              .prepare(`SELECT id FROM ${table} ORDER BY group_id, due_at, created_at, id`)
+              .all() as Array<{id: string; group_id: string}>)
+        const update = database.prepare(`UPDATE ${table} SET sort_order = ? WHERE id = ?`)
+        if (groups) {
+          rows.forEach((row, index) => update.run(index, row.id))
+          return
+        }
+        let groupId: string | undefined
+        let index = 0
+        for (const row of rows as Array<{id: string; group_id: string}>) {
+          if (row.group_id !== groupId) {
+            groupId = row.group_id
+            index = 0
+          }
+          update.run(index++, row.id)
+        }
+      }
+      assignOrder('groups')
+      assignOrder('temporary_items')
+      assignOrder('attachment_tasks')
+      database
+        .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (5, ?)')
+        .run(new Date().toISOString())
+    })()
+  }
+
   return database
 }

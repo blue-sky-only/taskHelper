@@ -16,6 +16,7 @@ export interface AttachmentTaskInput {
 
 export interface AttachmentTaskService {
   list(input: { groupId: string; includeArchived?: boolean }): Result<AttachmentTask[]>
+  reorder(input: { groupId: string; orderedIds: string[] }): Result<void>
   get(input: { id: string }): Result<AttachmentTask>
   create(input: AttachmentTaskInput & { id?: string }): Result<AttachmentTask>
   update(
@@ -119,10 +120,36 @@ export function createAttachmentTaskService(database: Database.Database): Attach
         return failure('NOT_FOUND', '找不到这个分组。')
       const rows = database
         .prepare(
-          `${selectTask} WHERE group_id = ? ${input.includeArchived ? '' : 'AND archived_at IS NULL'} ORDER BY due_at, created_at, id`
+          `${selectTask} WHERE group_id = ? ${input.includeArchived ? '' : 'AND archived_at IS NULL'} ORDER BY sort_order, due_at, created_at, id`
         )
         .all(input.groupId) as TaskRow[]
       return { ok: true, data: rows.map(toTask) }
+    },
+
+    reorder(input): Result<void> {
+      if (
+        typeof input?.groupId !== 'string' ||
+        !Array.isArray(input.orderedIds) ||
+        input.orderedIds.some((id) => typeof id !== 'string')
+      ) return failure('VALIDATION', '附件任务顺序无效。')
+      if (!database.prepare('SELECT 1 FROM groups WHERE id = ?').get(input.groupId))
+        return failure('NOT_FOUND', '找不到这个分组。')
+      const current = database
+        .prepare('SELECT id FROM attachment_tasks WHERE group_id = ? AND archived_at IS NULL')
+        .all(input.groupId) as Array<{ id: string }>
+      const ids = input.orderedIds
+      if (
+        new Set(ids).size !== ids.length ||
+        ids.length !== current.length ||
+        current.some(({ id }) => !ids.includes(id))
+      ) return failure('VALIDATION', '附件任务顺序已变化，请刷新后重试。')
+      database.transaction(() => {
+        const update = database.prepare(
+          'UPDATE attachment_tasks SET sort_order = ? WHERE id = ? AND group_id = ? AND archived_at IS NULL'
+        )
+        ids.forEach((id, index) => update.run(index, id, input.groupId))
+      })()
+      return { ok: true, data: undefined }
     },
 
     get(input): Result<AttachmentTask> {
@@ -161,8 +188,9 @@ export function createAttachmentTaskService(database: Database.Database): Attach
           .prepare(
             `INSERT INTO attachment_tasks
               (id, group_id, title, introduction, content, due_at, reminder_at, completed_at,
-                archived_at, folder_path, created_at, updated_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)`
+                archived_at, folder_path, created_at, updated_at, sort_order)
+              VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?,
+                COALESCE((SELECT MAX(sort_order) + 1 FROM attachment_tasks WHERE group_id = ? AND archived_at IS NULL), 0))`
           )
           .run(
             task.id,
@@ -174,7 +202,8 @@ export function createAttachmentTaskService(database: Database.Database): Attach
             task.reminderAt,
             task.folderPath,
             timestamp,
-            timestamp
+            timestamp,
+            task.groupId
           )
       } catch {
         return failure('CONFLICT', '任务文件夹已被其他附件任务使用。')
@@ -268,7 +297,10 @@ export function createAttachmentTaskService(database: Database.Database): Attach
       const timestamp = new Date().toISOString()
       database
         .prepare(
-          'UPDATE attachment_tasks SET archived_at = NULL, completed_at = NULL, updated_at = ? WHERE id = ?'
+          `UPDATE attachment_tasks SET archived_at = NULL, completed_at = NULL, updated_at = ?,
+            sort_order = COALESCE((SELECT MAX(sort_order) + 1 FROM attachment_tasks
+              WHERE group_id = attachment_tasks.group_id AND archived_at IS NULL), 0)
+            WHERE id = ?`
         )
         .run(timestamp, input.id)
       const restored = getTask(input.id)

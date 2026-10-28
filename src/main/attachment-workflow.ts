@@ -13,6 +13,7 @@ import type { Result } from './groups'
 
 export interface AttachmentWorkflow {
   list(input: { groupId: string; includeArchived?: boolean }): Result<AttachmentTask[]>
+  reorder(input: { groupId: string; orderedIds: string[] }): Result<void>
   get(input: { id: string }): Result<AttachmentTask>
   create(input: AttachmentTaskInput): Promise<Result<AttachmentTask>>
   update(input: Omit<AttachmentTaskInput, 'groupId'> & { id: string }): Result<AttachmentTask>
@@ -44,6 +45,7 @@ export function createAttachmentWorkflow(
 
   return {
     list: (input) => tasks.list(input),
+    reorder: (input) => tasks.reorder(input),
     get: (input) => tasks.get(input),
     async create(input): Promise<Result<AttachmentTask>> {
       const id = randomUUID()

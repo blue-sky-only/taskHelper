@@ -22,6 +22,7 @@ export interface Group {
 
 export interface GroupService {
   list(): Result<Group[]>
+  reorder(input: { orderedIds: string[] }): Result<void>
   create(input: { name: string }): Result<Group>
   rename(input: { id: string; name: string }): Result<Group>
   delete(input: { id: string }): Result<void>
@@ -53,9 +54,29 @@ export function createGroupService(database: Database.Database): GroupService {
   return {
     list(): Result<Group[]> {
       const rows = database
-        .prepare('SELECT id, name, created_at, updated_at FROM groups ORDER BY created_at, id')
+        .prepare('SELECT id, name, created_at, updated_at FROM groups ORDER BY sort_order, created_at, id')
         .all() as Array<{ id: string; name: string; created_at: string; updated_at: string }>
       return { ok: true, data: rows.map(toGroup) }
+    },
+
+    reorder(input): Result<void> {
+      if (!Array.isArray(input?.orderedIds) || input.orderedIds.some((id) => typeof id !== 'string')) {
+        return { ok: false, error: { code: 'VALIDATION', message: '分组顺序无效。' } }
+      }
+      const current = database.prepare('SELECT id FROM groups').all() as Array<{ id: string }>
+      const ids = input.orderedIds
+      if (
+        new Set(ids).size !== ids.length ||
+        ids.length !== current.length ||
+        current.some(({ id }) => !ids.includes(id))
+      ) {
+        return { ok: false, error: { code: 'VALIDATION', message: '分组顺序已变化，请刷新后重试。' } }
+      }
+      database.transaction(() => {
+        const update = database.prepare('UPDATE groups SET sort_order = ? WHERE id = ?')
+        ids.forEach((id, index) => update.run(index, id))
+      })()
+      return { ok: true, data: undefined }
     },
 
     create(input: { name: string }): Result<Group> {
@@ -65,7 +86,9 @@ export function createGroupService(database: Database.Database): GroupService {
       const timestamp = new Date().toISOString()
       const group = { id: randomUUID(), name, createdAt: timestamp, updatedAt: timestamp }
       database
-        .prepare('INSERT INTO groups (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+        .prepare(
+          'INSERT INTO groups (id, name, created_at, updated_at, sort_order) VALUES (?, ?, ?, ?, COALESCE((SELECT MAX(sort_order) + 1 FROM groups), 0))'
+        )
         .run(group.id, group.name, group.createdAt, group.updatedAt)
       return { ok: true, data: group }
     },

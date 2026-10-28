@@ -66,6 +66,56 @@ describe('临时事项管理', () => {
     })
   })
 
+  it('按显式顺序列出事项，新事项追加并拒绝跨组或不完整顺序', () => {
+    const created = ['较晚', '较早', '中间'].map((title, index) =>
+      items.create({
+        groupId,
+        title,
+        dueAt: `2026-10-${30 - index}T09:00:00.000Z`,
+        reminderAt: null
+      })
+    )
+    if (created.some((item) => !item.ok)) throw new Error('测试事项应创建成功')
+    const itemIds = created.map((item) => {
+      if (!item.ok) throw new Error('测试事项应创建成功')
+      return item.data.id
+    })
+
+    expect(items.reorder({ groupId, orderedIds: [itemIds[2], itemIds[0], itemIds[1]] })).toEqual({
+      ok: true,
+      data: undefined
+    })
+    expect(items.list({ groupId })).toMatchObject({
+      ok: true,
+      data: [{ id: itemIds[2] }, { id: itemIds[0] }, { id: itemIds[1] }]
+    })
+    const appended = items.create({
+      groupId,
+      title: '追加事项',
+      dueAt: '2026-10-01T09:00:00.000Z',
+      reminderAt: null
+    })
+    if (!appended.ok) throw new Error('新事项应创建成功')
+    expect(items.list({ groupId })).toMatchObject({
+      ok: true,
+      data: [{ id: itemIds[2] }, { id: itemIds[0] }, { id: itemIds[1] }, { id: appended.data.id }]
+    })
+
+    const otherGroup = createGroupService(database).create({ name: '其他' })
+    if (!otherGroup.ok) throw new Error('测试分组应创建成功')
+    const foreign = items.create({
+      groupId: otherGroup.data.id,
+      title: '其他事项',
+      dueAt: '2026-10-28T09:00:00.000Z',
+      reminderAt: null
+    })
+    if (!foreign.ok) throw new Error('其他事项应创建成功')
+    expect(items.reorder({ groupId, orderedIds: [itemIds[2], itemIds[0], foreign.data.id, itemIds[1], appended.data.id] })).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION' }
+    })
+  })
+
   it('编辑事项并在列表中返回更新后的内容', () => {
     const created = items.create({
       groupId,
