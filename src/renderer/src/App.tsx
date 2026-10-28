@@ -32,6 +32,7 @@ type Dialog =
   | { kind: 'attachment-task'; task?: AttachmentTask; initialTitle?: string }
   | { kind: 'subtask'; taskId: string; subtask?: AttachmentSubtask }
   | { kind: 'delete-subtask'; subtask: AttachmentSubtask }
+  | { kind: 'delete-attachment'; attachment: Attachment }
   | { kind: 'archive-attachment-task'; task: AttachmentTask }
   | { kind: 'delete-item'; item: TemporaryItem }
   | { kind: 'delete-group'; group: Group }
@@ -979,6 +980,27 @@ function App(): React.JSX.Element {
   async function openAttachmentFile(id: string): Promise<void> {
     const result = await api.files.open({ id })
     if (!result.ok) setError(result.error.message)
+  }
+
+  async function showAttachmentInFolder(id: string): Promise<void> {
+    const result = await api.files.showInFolder({ id })
+    if (!result.ok) setError(result.error.message)
+  }
+
+  async function removeAttachment(attachment: Attachment): Promise<void> {
+    const result = await api.files.remove({ id: attachment.id })
+    if (!result.ok) {
+      setError(result.error.message)
+      setDialog(null)
+      return
+    }
+    setTaskAttachments((current) => current.filter((entry) => entry.id !== attachment.id))
+    setImagePreviews((current) => {
+      const next = { ...current }
+      delete next[attachment.id]
+      return next
+    })
+    setDialog(null)
   }
 
   async function archiveAttachmentTask(task: AttachmentTask): Promise<void> {
@@ -1945,6 +1967,22 @@ function App(): React.JSX.Element {
                       >
                         {attachment.fileName}
                       </button>
+                      <div className="attachment-file-actions">
+                        <button
+                          className="quiet-button"
+                          aria-label={`显示资料所在文件夹：${attachment.fileName}`}
+                          onClick={() => void showAttachmentInFolder(attachment.id)}
+                        >
+                          显示所在文件夹
+                        </button>
+                        <button
+                          className="quiet-button danger-text"
+                          aria-label={`删除资料：${attachment.fileName}`}
+                          onClick={() => setDialog({ kind: 'delete-attachment', attachment })}
+                        >
+                          删除
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -2624,6 +2662,28 @@ function App(): React.JSX.Element {
                 <button
                   className="primary-button destructive-button"
                   onClick={() => void removeSubtask(dialog.subtask)}
+                >
+                  确认删除
+                </button>
+              </div>
+            </div>
+          )}
+          {dialog.kind === 'delete-attachment' && (
+            <div
+              className="dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="delete-attachment-title"
+            >
+              <h2 id="delete-attachment-title">删除资料？</h2>
+              <p>“{dialog.attachment.fileName}”的本机副本和清单索引将被删除，原始文件不受影响。</p>
+              <div className="dialog-actions">
+                <button className="quiet-button" onClick={() => setDialog(null)}>
+                  取消
+                </button>
+                <button
+                  className="primary-button destructive-button"
+                  onClick={() => void removeAttachment(dialog.attachment)}
                 >
                   确认删除
                 </button>

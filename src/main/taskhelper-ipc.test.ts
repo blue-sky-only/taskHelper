@@ -379,6 +379,20 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     expect(openedPaths).toHaveLength(1)
     expect(openedPaths[0]).toContain('客户要求.jpg')
     expect(revealedPaths).toEqual([task.data.folderPath])
+    expect(await api.files.showInFolder({ id: attachments.data[0].id })).toEqual({
+      ok: true,
+      data: undefined
+    })
+    expect(revealedPaths[1]).toBe(openedPaths[0])
+    expect(await api.files.remove({ id: attachments.data[0].id })).toEqual({
+      ok: true,
+      data: undefined
+    })
+    expect(await api.files.list({ taskId: task.data.id })).toEqual({ ok: true, data: [] })
+    expect(readFileSync(sourcePath, 'utf8')).toBe('原始内容')
+    expect(readFileSync(join(task.data.folderPath, '任务说明.md'), 'utf8')).not.toContain(
+      '客户要求.jpg'
+    )
   })
 
   it('通过 preload 接收拖放文件路径并同步附件任务说明', async () => {

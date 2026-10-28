@@ -16,6 +16,7 @@ export interface AttachmentStorageService {
   discardEmptyTaskDirectory(input: { folderPath: string }): Promise<void>
   list(input: { taskId: string }): Result<Attachment[]>
   get(input: { id: string }): Promise<Result<Attachment & { absolutePath: string }>>
+  remove(input: { id: string }): Promise<Result<void>>
   previewImage(input: { id: string }): Promise<Result<{ dataUrl: string }>>
   addFilesToTask(input: {
     taskId: string
@@ -235,6 +236,18 @@ export function createAttachmentStorageService(
       } catch {
         return failure('NOT_FOUND', '资料文件已不存在或不可访问。')
       }
+    },
+
+    async remove(input): Promise<Result<void>> {
+      const attachment = await this.get(input)
+      if (!attachment.ok) return failure(attachment.error.code, attachment.error.message)
+      try {
+        await rm(attachment.data.absolutePath)
+      } catch {
+        return failure('INTERNAL', '无法删除资料副本，请检查任务文件夹权限。')
+      }
+      database.prepare('DELETE FROM attachments WHERE id = ?').run(attachment.data.id)
+      return { ok: true, data: undefined }
     },
 
     async previewImage(input): Promise<Result<{ dataUrl: string }>> {

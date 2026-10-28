@@ -168,6 +168,8 @@ export interface TaskHelperApi {
     list(input: { taskId: string }): Promise<ApiResult<Attachment[]>>
     previewImage(input: { id: string }): Promise<ApiResult<{ dataUrl: string }>>
     open(input: { id: string }): Promise<ApiResult<void>>
+    showInFolder(input: { id: string }): Promise<ApiResult<void>>
+    remove(input: { id: string }): Promise<ApiResult<void>>
     openTaskFolder(input: { taskId: string }): Promise<ApiResult<void>>
   }
   tags: {
@@ -298,6 +300,8 @@ export function createTaskHelperApi(
       previewImage: (input) =>
         invoke('files:preview-image', input) as Promise<ApiResult<{ dataUrl: string }>>,
       open: (input) => invoke('files:open', input) as Promise<ApiResult<void>>,
+      showInFolder: (input) => invoke('files:show-in-folder', input) as Promise<ApiResult<void>>,
+      remove: (input) => invoke('files:remove', input) as Promise<ApiResult<void>>,
       openTaskFolder: (input) => invoke('files:open-task-folder', input) as Promise<ApiResult<void>>
     },
     tags: {

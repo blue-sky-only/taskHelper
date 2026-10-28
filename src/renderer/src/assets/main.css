@@ -726,9 +726,11 @@ h1 {
 }
 .attachment-file-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 13px;
   min-height: 56px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--line);
 }
 .attachment-file-row img {
@@ -740,6 +742,8 @@ h1 {
   object-fit: contain;
 }
 .attachment-file-link {
+  flex: 1 1 180px;
+  min-width: 0;
   overflow: hidden;
   padding: 0;
   border: 0;
@@ -750,6 +754,17 @@ h1 {
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.attachment-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.attachment-file-actions .quiet-button {
+  padding: 6px 4px;
+  font-size: 12px;
 }
 .detail-footer {
   display: flex;

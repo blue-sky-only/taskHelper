@@ -280,6 +280,26 @@ export function registerTaskHelperIpcHandlers(
       return { ok: false, error: { code: 'INTERNAL', message: '无法打开系统文件。' } }
     }
   })
+  ipcMain.handle('files:show-in-folder', async (_event, input) => {
+    if (!integrations.attachmentFiles) {
+      return { ok: false, error: { code: 'INTERNAL', message: '当前无法打开资料所在文件夹。' } }
+    }
+    const attachment = await attachmentStorage.get((input ?? {}) as { id: string })
+    if (!attachment.ok) return attachment
+    try {
+      integrations.attachmentFiles.showItemInFolder(attachment.data.absolutePath)
+      return { ok: true, data: undefined }
+    } catch {
+      return { ok: false, error: { code: 'INTERNAL', message: '无法打开资料所在文件夹。' } }
+    }
+  })
+  ipcMain.handle('files:remove', async (_event, input) => {
+    const attachment = await attachmentStorage.get((input ?? {}) as { id: string })
+    if (!attachment.ok) return attachment
+    const removed = await attachmentStorage.remove((input ?? {}) as { id: string })
+    if (!removed.ok) return removed
+    return syncTaskMarkdown(removed, attachment.data.taskId)
+  })
   ipcMain.handle('files:preview-image', (_event, input) =>
     attachmentStorage.previewImage((input ?? {}) as { id: string })
   )

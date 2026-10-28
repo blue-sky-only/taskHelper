@@ -202,4 +202,29 @@ describe('附件资料文件服务', () => {
     })
     database.close()
   })
+
+  it('删除资料索引和任务文件夹中的副本，但保留原始文件', async () => {
+    const { database, groupId, rootPath, storage } = fixture()
+    await storage.setRootDirectory({ path: rootPath })
+    const taskId = await createTask(database, groupId, storage, rootPath)
+    const source = join(directory!, '原始说明.txt')
+    writeFileSync(source, '原始内容')
+    const added = await storage.addFilesToTask({ taskId, paths: [source] })
+    if (!added.ok) throw new Error('资料应复制成功')
+    const attachment = added.data.added[0]
+    const taskFolder = database
+      .prepare('SELECT folder_path FROM attachment_tasks WHERE id = ?')
+      .get(taskId) as { folder_path: string }
+    const storedPath = join(taskFolder.folder_path, attachment.relativePath)
+
+    expect(await storage.remove({ id: attachment.id })).toEqual({ ok: true, data: undefined })
+    expect(storage.list({ taskId })).toEqual({ ok: true, data: [] })
+    expect(() => readFileSync(storedPath)).toThrow()
+    expect(readFileSync(source, 'utf8')).toBe('原始内容')
+    expect(await storage.remove({ id: attachment.id })).toMatchObject({
+      ok: false,
+      error: { code: 'NOT_FOUND' }
+    })
+    database.close()
+  })
 })

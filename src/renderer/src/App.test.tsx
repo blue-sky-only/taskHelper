@@ -116,6 +116,8 @@ function makeApi(overrides: Record<string, unknown> = {}): {
       readClipboardFiles: vi.fn(async () => ({ ok: true, data: [] })),
       list: vi.fn(async () => ({ ok: true, data: [] as Attachment[] })),
       open: vi.fn(async () => ({ ok: true, data: undefined })),
+      showInFolder: vi.fn(async () => ({ ok: true, data: undefined })),
+      remove: vi.fn(async () => ({ ok: true, data: undefined })),
       openTaskFolder: vi.fn(async () => ({ ok: true, data: undefined }))
     },
     archives: {
@@ -599,6 +601,39 @@ describe('TaskHelper 主界面', () => {
     await user.click(screen.getByRole('button', { name: '打开任务文件夹' }))
 
     expect(api.files.openTaskFolder).toHaveBeenCalledWith({ taskId: attachmentTask.id })
+  })
+
+  it('可定位资料所在文件夹，并在确认后删除资料副本和列表索引', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    const attachment: Attachment = {
+      id: 'file-1',
+      taskId: attachmentTask.id,
+      fileName: '方案说明.pdf',
+      relativePath: 'files/方案说明.pdf',
+      mediaType: 'file',
+      createdAt: attachmentTask.createdAt
+    }
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    api.files.list = vi.fn(async () => ({ ok: true as const, data: [attachment] }))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '打开附件任务：客户提案' }))
+    await screen.findByRole('heading', { name: attachmentTask.title })
+
+    await user.click(screen.getByRole('button', { name: '显示资料所在文件夹：方案说明.pdf' }))
+    expect(api.files.showInFolder).toHaveBeenCalledWith({ id: attachment.id })
+
+    await user.click(screen.getByRole('button', { name: '删除资料：方案说明.pdf' }))
+    expect(await screen.findByRole('alertdialog', { name: '删除资料？' })).toBeTruthy()
+    expect(api.files.remove).not.toHaveBeenCalled()
+    expect(screen.getByText(/原始文件不受影响/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '取消' }))
+    expect(api.files.remove).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: '删除资料：方案说明.pdf' }))
+    await user.click(screen.getByRole('button', { name: '确认删除' }))
+    await waitFor(() => expect(api.files.remove).toHaveBeenCalledWith({ id: attachment.id }))
+    await waitFor(() => expect(screen.queryByText(attachment.fileName)).toBeNull())
   })
 
   it('设置中选择主题后保存偏好并应用到页面', async () => {
