@@ -71,6 +71,17 @@ export interface Tag {
   updatedAt: string
 }
 
+export interface CalendarEntry {
+  id: string
+  groupId: string
+  groupName: string
+  title: string
+  kind: 'temporaryItem' | 'attachmentTask'
+  dueAt: string
+  completedAt: string | null
+  archivedAt: string | null
+}
+
 export interface FileImportResult {
   canceled: boolean
   added: Attachment[]
@@ -105,12 +116,14 @@ export type ThemePreference = 'system' | 'light' | 'dark'
 export interface TaskHelperApi {
   groups: {
     list(): Promise<ApiResult<Group[]>>
+    reorder(input: { orderedIds: string[] }): Promise<ApiResult<void>>
     create(input: { name: string }): Promise<ApiResult<Group>>
     rename(input: { id: string; name: string }): Promise<ApiResult<Group>>
     delete(input: { id: string }): Promise<ApiResult<void>>
   }
   temporaryItems: {
     list(input: { groupId: string }): Promise<ApiResult<TemporaryItem[]>>
+    reorder(input: { groupId: string; orderedIds: string[] }): Promise<ApiResult<void>>
     create(input: TemporaryItemInput): Promise<ApiResult<TemporaryItem>>
     update(input: {
       id: string
@@ -126,6 +139,7 @@ export interface TaskHelperApi {
       groupId: string
       includeArchived?: boolean
     }): Promise<ApiResult<AttachmentTask[]>>
+    reorder(input: { groupId: string; orderedIds: string[] }): Promise<ApiResult<void>>
     get(input: { id: string }): Promise<ApiResult<AttachmentTask>>
     create(input: AttachmentTaskInput): Promise<ApiResult<AttachmentTask>>
     update(
@@ -177,6 +191,9 @@ export interface TaskHelperApi {
     setLastSelectedGroup(input: { groupId: string | null }): Promise<ApiResult<AppSettings>>
     setTheme(input: { theme: ThemePreference }): Promise<ApiResult<AppSettings>>
   }
+  calendar: {
+    list(input: { startAt: string; endAt: string }): Promise<ApiResult<CalendarEntry[]>>
+  }
 }
 
 export type IpcInvoke = (channel: string, ...args: unknown[]) => Promise<unknown>
@@ -225,12 +242,15 @@ export function createTaskHelperApi(
   return {
     groups: {
       list: () => invoke('groups:list') as Promise<ApiResult<Group[]>>,
+      reorder: (input) => invoke('groups:reorder', input) as Promise<ApiResult<void>>,
       create: (input) => invoke('groups:create', input) as Promise<ApiResult<Group>>,
       rename: (input) => invoke('groups:rename', input) as Promise<ApiResult<Group>>,
       delete: (input) => invoke('groups:delete', input) as Promise<ApiResult<void>>
     },
     temporaryItems: {
       list: (input) => invoke('temporary-items:list', input) as Promise<ApiResult<TemporaryItem[]>>,
+      reorder: (input) =>
+        invoke('temporary-items:reorder', input) as Promise<ApiResult<void>>,
       create: (input) =>
         invoke('temporary-items:create', input) as Promise<ApiResult<TemporaryItem>>,
       update: (input) =>
@@ -242,6 +262,8 @@ export function createTaskHelperApi(
     attachmentTasks: {
       list: (input) =>
         invoke('attachment-tasks:list', input) as Promise<ApiResult<AttachmentTask[]>>,
+      reorder: (input) =>
+        invoke('attachment-tasks:reorder', input) as Promise<ApiResult<void>>,
       get: (input) => invoke('attachment-tasks:get', input) as Promise<ApiResult<AttachmentTask>>,
       create: (input) =>
         invoke('attachment-tasks:create', input) as Promise<ApiResult<AttachmentTask>>,
@@ -303,6 +325,9 @@ export function createTaskHelperApi(
       setLastSelectedGroup: (input) =>
         invoke('settings:last-selected-group:set', input) as Promise<ApiResult<AppSettings>>,
       setTheme: (input) => invoke('settings:theme:set', input) as Promise<ApiResult<AppSettings>>
+    },
+    calendar: {
+      list: (input) => invoke('calendar:list', input) as Promise<ApiResult<CalendarEntry[]>>
     }
   }
 }

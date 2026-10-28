@@ -2,6 +2,31 @@ import { describe, expect, it, vi } from 'vitest'
 import { createTaskHelperApi } from './api'
 
 describe('preload 提醒事件接口', () => {
+  it('通过类型化 API 将三个列表的重排请求发给对应 IPC', async () => {
+    const invoke = vi.fn(async () => ({ ok: true as const, data: undefined }))
+    const api = createTaskHelperApi(invoke)
+
+    await api.groups.reorder({ orderedIds: ['g2', 'g1'] })
+    await api.temporaryItems.reorder({ groupId: 'g1', orderedIds: ['i2', 'i1'] })
+    await api.attachmentTasks.reorder({ groupId: 'g1', orderedIds: ['a2', 'a1'] })
+
+    expect(invoke.mock.calls).toEqual([
+      ['groups:reorder', { orderedIds: ['g2', 'g1'] }],
+      ['temporary-items:reorder', { groupId: 'g1', orderedIds: ['i2', 'i1'] }],
+      ['attachment-tasks:reorder', { groupId: 'g1', orderedIds: ['a2', 'a1'] }]
+    ])
+  })
+
+  it('通过类型化 API 查询日历的半开时间范围', async () => {
+    const invoke = vi.fn(async () => ({ ok: true as const, data: [] }))
+    const api = createTaskHelperApi(invoke)
+    const input = { startAt: '2026-10-25T00:00:00.000Z', endAt: '2026-12-06T00:00:00.000Z' }
+
+    await api.calendar.list(input)
+
+    expect(invoke).toHaveBeenCalledWith('calendar:list', input)
+  })
+
   it('将通知列表变化事件交给界面，并返回解绑操作', () => {
     let receive: (() => void) | undefined
     const unsubscribe = vi.fn()

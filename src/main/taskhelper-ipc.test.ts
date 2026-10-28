@@ -127,6 +127,56 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     expect(await api.reminders.listNotifications()).toEqual({ ok: true, data: [] })
   })
 
+  it('通过 preload 和 IPC 保存事项顺序并查询全局日历', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
+    } as unknown as Pick<IpcMain, 'handle'>
+    registerTaskHelperIpcHandlers(ipcMain, database)
+    const api = createTaskHelperApi(async (channel, ...args) => {
+      const handler = handlers.get(channel)
+      if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
+      return handler({}, ...args)
+    })
+
+    const group = await api.groups.create({ name: '排序与日历' })
+    if (!group.ok) throw new Error('测试分组应创建成功')
+    const first = await api.temporaryItems.create({
+      groupId: group.data.id,
+      title: '第一项',
+      dueAt: '2026-10-30T09:00:00.000Z',
+      reminderAt: null
+    })
+    const second = await api.temporaryItems.create({
+      groupId: group.data.id,
+      title: '第二项',
+      dueAt: '2026-10-29T09:00:00.000Z',
+      reminderAt: null
+    })
+    if (!first.ok || !second.ok) throw new Error('测试事项应创建成功')
+
+    expect(await api.temporaryItems.reorder({
+      groupId: group.data.id,
+      orderedIds: [second.data.id, first.data.id]
+    })).toEqual({ ok: true, data: undefined })
+    expect(await api.temporaryItems.list({ groupId: group.data.id })).toMatchObject({
+      ok: true,
+      data: [{ id: second.data.id }, { id: first.data.id }]
+    })
+    expect(await api.calendar.list({
+      startAt: '2026-10-28T00:00:00.000Z',
+      endAt: '2026-11-01T00:00:00.000Z'
+    })).toMatchObject({
+      ok: true,
+      data: [
+        { id: second.data.id, groupName: '排序与日历' },
+        { id: first.data.id, groupName: '排序与日历' }
+      ]
+    })
+  })
+
   it('macOS 未确认登录启动设置时向界面返回失败', async () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {

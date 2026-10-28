@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createArchiveService } from '../archives'
+import { createCalendarService } from '../calendar'
 import { createAttachmentWorkflow } from '../attachment-workflow'
 import { createAttachmentStorageService } from '../attachment-storage'
 import { createGroupService, type Result } from '../groups'
@@ -35,6 +36,7 @@ export function registerTaskHelperIpcHandlers(
 ): void {
   registerGroupIpcHandlers(ipcMain, createGroupService(database))
   const items = createTemporaryItemService(database)
+  const calendar = createCalendarService(database)
   const archives = createArchiveService(database)
   const reminders = createReminderService(database)
   const settings = createSettingsService(database)
@@ -62,6 +64,12 @@ export function registerTaskHelperIpcHandlers(
   ipcMain.handle('temporary-items:list', (_event, input) =>
     items.list((input ?? {}) as { groupId: string })
   )
+  ipcMain.handle('calendar:list', (_event, input) =>
+    calendar.list((input ?? {}) as { startAt: string; endAt: string })
+  )
+  ipcMain.handle('temporary-items:reorder', (_event, input) =>
+    items.reorder((input ?? {}) as { groupId: string; orderedIds: string[] })
+  )
   ipcMain.handle('temporary-items:create', (_event, input) => {
     const result = items.create((input ?? {}) as Parameters<typeof items.create>[0])
     if (result.ok) integrations.reminderScheduler?.refresh()
@@ -84,6 +92,9 @@ export function registerTaskHelperIpcHandlers(
   })
   ipcMain.handle('attachment-tasks:list', (_event, input) =>
     attachmentWorkflow.list((input ?? {}) as { groupId: string; includeArchived?: boolean })
+  )
+  ipcMain.handle('attachment-tasks:reorder', (_event, input) =>
+    attachmentWorkflow.reorder((input ?? {}) as { groupId: string; orderedIds: string[] })
   )
   ipcMain.handle('attachment-tasks:get', (_event, input) =>
     attachmentWorkflow.get((input ?? {}) as { id: string })
