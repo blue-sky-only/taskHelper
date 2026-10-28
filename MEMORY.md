@@ -20,6 +20,9 @@
 - macOS Finder 文件复制会以 `text/uri-list` 暴露 `file:` URL；用户聚焦临时清单或资料区按 Command+V 时，通过类型化 preload/IPC 由主进程读取系统剪贴板并复制文件。Windows 继续使用 renderer 收到的原生 `ClipboardEvent.files`，需在 Windows 实机完成验收。
 - 全局标签和附件任务关系使用 SQLite `tags` 与 `attachment_task_tags`；标签删除依靠关联表外键级联解除关系，不删除任务。标签名称按大小写不敏感唯一，任务可多选且可跨分组复用。
 - SQLite v4 为设置增加本机主题偏好 `system | light | dark`，默认 `system`；渲染进程写入 `documentElement.dataset.theme`，系统模式通过 `prefers-color-scheme` 即时变化，人工模式使用同一套 CSS 语义令牌覆盖系统外观。
+- SQLite v5 为分组、临时事项和附件任务分别增加 `sort_order`；重排 API 携带该列表完整 ID 顺序，由主进程校验后在事务中保存。新对象和恢复后的附件任务追加至活动列表末尾。
+- 全局月历通过主进程 `calendar.list({ startAt, endAt })` 查询所有分组临时事项和附件任务，时间范围左闭右开；包括已完成和已归档附件任务，已完成项由 renderer 灰显。首阶段固定展示周日开周的 42 格月视图。
+- 日历首版不展示子任务、不提供改期/重复/外部同步；完整日、周、年、日程、多日和多周视图分阶段实现。当前 Windows 实机开发与验收按用户决定暂缓。
 - 分组工作台沿用 `DESIGN.md` 的双列信息结构，同时展示临时清单与附件任务；较窄窗口改为上下排列，保证任务类型入口始终可见。
 - 图片预览由主进程读取规范化后的任务目录内文件并返回 data URL；只处理已标记为图片的资料，拒绝符号链接/相对路径越界，单张预览上限 10 MB。
 - SQLite v3 将提醒通知由临时事项外键改为 `(target_type, target_id)` 唯一目标，迁移时保留既有临时事项通知；临时事项、附件任务和子任务共用至多一次调度，完成/归档时显式清除记录。

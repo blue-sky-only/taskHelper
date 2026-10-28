@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type {
   AppSettings,
   Attachment,
   ClipboardFile,
   AttachmentSubtask,
   AttachmentTask,
+  CalendarEntry,
   Group,
   ReminderNotification,
   Tag,
@@ -12,7 +13,7 @@ import type {
   TemporaryItem
 } from '../../shared/api'
 
-type View = 'list' | 'archive' | 'notifications' | 'settings'
+type View = 'list' | 'calendar' | 'archive' | 'notifications' | 'settings'
 type ArchiveKind = 'temporary' | 'attachment'
 type Dialog =
   | { kind: 'group'; group?: Group }
@@ -55,6 +56,36 @@ function displayDate(value: string): string {
   }).format(new Date(value))
 }
 
+function getMonthGridRange(date: Date): { startAt: string; endAt: string } {
+  const first = new Date(date.getFullYear(), date.getMonth(), 1)
+  first.setDate(first.getDate() - first.getDay())
+  const end = new Date(first)
+  end.setDate(end.getDate() + 42)
+  return { startAt: first.toISOString(), endAt: end.toISOString() }
+}
+
+function localDayKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function moveBefore<T extends { id: string }>(values: T[], draggedId: string, targetId: string): T[] {
+  const from = values.findIndex(({ id }) => id === draggedId)
+  const to = values.findIndex(({ id }) => id === targetId)
+  if (from < 0 || to < 0 || from === to) return values
+  const next = [...values]
+  const [dragged] = next.splice(from, 1)
+  next.splice(to, 0, dragged)
+  return next
+}
+
+function moveBy<T>(values: T[], index: number, offset: -1 | 1): T[] {
+  const target = index + offset
+  if (target < 0 || target >= values.length) return values
+  const next = [...values]
+  ;[next[index], next[target]] = [next[target], next[index]]
+  return next
+}
+
 function App(): React.JSX.Element {
   const api = window.taskHelper
   const [groups, setGroups] = useState<Group[]>([])
@@ -76,6 +107,9 @@ function App(): React.JSX.Element {
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({})
   const [archives, setArchives] = useState<TemporaryItem[]>([])
   const [attachmentArchives, setAttachmentArchives] = useState<AttachmentTask[]>([])
+  const [calendarEntries, setCalendarEntries] = useState<CalendarEntry[]>([])
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date())
+  const [focusArchiveTaskId, setFocusArchiveTaskId] = useState<string | null>(null)
   const [fileDropActive, setFileDropActive] = useState(false)
   const [pendingAttachmentFiles, setPendingAttachmentFiles] = useState<File[]>([])
   const [pendingAttachmentPaths, setPendingAttachmentPaths] = useState<string[]>([])
@@ -97,6 +131,7 @@ function App(): React.JSX.Element {
   const [focusSubtaskId, setFocusSubtaskId] = useState<string | null>(null)
   const lastScrolledItemId = useRef<string | null>(null)
   const lastScrolledSubtaskId = useRef<string | null>(null)
+  const lastScrolledArchiveTaskId = useRef<string | null>(null)
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null
   const selectedAttachmentTask =
     attachmentTasks.find((task) => task.id === selectedAttachmentTaskId) ?? null
@@ -265,6 +300,14 @@ function App(): React.JSX.Element {
   }, [view, selectedAttachmentTaskId, loadAttachmentDetails])
 
   useEffect(() => {
+    if (view !== 'calendar') return
+    void api.calendar.list(getMonthGridRange(calendarMonth)).then((result) => {
+      if (result.ok) setCalendarEntries(result.data)
+      else setError(result.error.message)
+    })
+  }, [api, view, calendarMonth])
+
+  useEffect(() => {
     if (
       !focusSubtaskId ||
       focusSubtaskId === lastScrolledSubtaskId.current ||
@@ -291,6 +334,19 @@ function App(): React.JSX.Element {
   }, [items, focusItemId])
 
   useEffect(() => {
+    if (
+      !focusArchiveTaskId ||
+      focusArchiveTaskId === lastScrolledArchiveTaskId.current ||
+      !attachmentArchives.some((task) => task.id === focusArchiveTaskId)
+    ) return
+    document.getElementById(`archive-task-${focusArchiveTaskId}`)?.scrollIntoView?.({
+      behavior: 'smooth',
+      block: 'center'
+    })
+    lastScrolledArchiveTaskId.current = focusArchiveTaskId
+  }, [attachmentArchives, focusArchiveTaskId])
+
+  useEffect(() => {
     if (view === 'archive' && archiveKind === 'temporary') {
       const input = archiveGroupId ? { groupId: archiveGroupId } : undefined
       void api.archives.listTemporary(input).then((result) => {
@@ -314,10 +370,84 @@ function App(): React.JSX.Element {
     }
   }, [view, api, archiveGroupId, archiveKind, loadAttachmentArchives])
 
-  const orderedItems = useMemo(
-    () => [...items].sort((a, b) => a.dueAt.localeCompare(b.dueAt)),
-    [items]
+  const orderedItems = items
+
+  async function saveGroupsOrder(next: Group[]): Promise<void> {
+    const result = await api.groups.reorder({ orderedIds: next.map(({ id }) => id) })
+    if (result.ok) setGroups(next)
+    else setError(result.error.message)
+  }
+
+  async function saveItemsOrder(next: TemporaryItem[]): Promise<void> {
+    if (!selectedGroupId) return
+    const result = await api.temporaryItems.reorder({
+      groupId: selectedGroupId,
+      orderedIds: next.map(({ id }) => id)
+    })
+    if (result.ok) setItems(next)
+    else setError(result.error.message)
+  }
+
+  async function saveAttachmentTasksOrder(next: AttachmentTask[]): Promise<void> {
+    if (!selectedGroupId) return
+    const result = await api.attachmentTasks.reorder({
+      groupId: selectedGroupId,
+      orderedIds: next.map(({ id }) => id)
+    })
+    if (result.ok) setAttachmentTasks(next)
+    else setError(result.error.message)
+  }
+
+  function startReorderDrag(event: React.DragEvent, type: string, id: string): void {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('application/x-taskhelper-order', type)
+    event.dataTransfer.setData('text/plain', id)
+  }
+
+  async function openCalendarEntry(entry: CalendarEntry): Promise<void> {
+    setError('')
+    if (entry.kind === 'attachmentTask' && entry.archivedAt) {
+      setArchiveKind('attachment')
+      setArchiveGroupId(entry.groupId)
+      setFocusArchiveTaskId(entry.id)
+      lastScrolledArchiveTaskId.current = null
+      setView('archive')
+      return
+    }
+    setSelectedGroupId(entry.groupId)
+    setView('list')
+    if (entry.kind === 'attachmentTask') {
+      setSelectedAttachmentTaskId(entry.id)
+      return
+    }
+    const result = await api.temporaryItems.list({ groupId: entry.groupId })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setItems(result.data)
+    const item = result.data.find(({ id }) => id === entry.id)
+    if (item) {
+      setReminderEnabled(Boolean(item.reminderAt))
+      setDialog({ kind: 'item', item })
+    }
+  }
+
+  const monthTitle = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long' }).format(
+    calendarMonth
   )
+  const gridRange = getMonthGridRange(calendarMonth)
+  const gridStart = new Date(gridRange.startAt)
+  const monthDays = Array.from({ length: 42 }, (_, index) => {
+    const day = new Date(gridStart)
+    day.setDate(day.getDate() + index)
+    return day
+  })
+  const calendarEntriesByDay = new Map<string, CalendarEntry[]>()
+  for (const entry of calendarEntries) {
+    const key = localDayKey(new Date(entry.dueAt))
+    calendarEntriesByDay.set(key, [...(calendarEntriesByDay.get(key) ?? []), entry])
+  }
 
   async function saveGroup(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
@@ -809,21 +939,53 @@ function App(): React.JSX.Element {
           </button>
         </div>
         <nav className="group-nav" aria-label="任务分组">
-          {groups.map((group) => (
-            <button
+          {groups.map((group, index) => (
+            <div
+              className="group-nav-item"
               key={group.id}
-              className={`nav-row ${view === 'list' && selectedGroupId === group.id ? 'selected' : ''}`}
-              onClick={() => void selectGroup(group.id)}
+              onDragOver={(event) => {
+                if (event.dataTransfer.types.includes('application/x-taskhelper-order')) event.preventDefault()
+              }}
+              onDrop={(event) => {
+                event.preventDefault()
+                if (event.dataTransfer.getData('application/x-taskhelper-order') === 'group')
+                  void saveGroupsOrder(moveBefore(groups, event.dataTransfer.getData('text/plain'), group.id))
+              }}
             >
-              <span className="group-dot" aria-hidden="true" />
-              {group.name}
-            </button>
+              <button
+                className={`nav-row ${view === 'list' && selectedGroupId === group.id ? 'selected' : ''}`}
+                onClick={() => void selectGroup(group.id)}
+              >
+                <span className="group-dot" aria-hidden="true" />
+                {group.name}
+              </button>
+              <button
+                className="order-drag-handle"
+                draggable
+                aria-label={`拖动分组：${group.name}`}
+                onDragStart={(event) => startReorderDrag(event, 'group', group.id)}
+              >⋮⋮</button>
+              <span className="order-keyboard-actions">
+                <button className="order-button" aria-label={`上移分组：${group.name}`} disabled={index === 0} onClick={() => void saveGroupsOrder(moveBy(groups, index, -1))}>↑</button>
+                <button className="order-button" aria-label={`下移分组：${group.name}`} disabled={index === groups.length - 1} onClick={() => void saveGroupsOrder(moveBy(groups, index, 1))}>↓</button>
+              </span>
+            </div>
           ))}
           {!loading && groups.length === 0 && (
             <p className="sidebar-hint">创建一个分组，开始整理任务。</p>
           )}
         </nav>
         <div className="global-nav" aria-label="其他页面">
+          <button
+            className={`nav-row ${view === 'calendar' ? 'selected' : ''}`}
+            aria-label="日历"
+            onClick={() => {
+              setView('calendar')
+              setError('')
+            }}
+          >
+            <span className="nav-glyph">▦</span>日历
+          </button>
           <button
             className={`nav-row ${view === 'archive' ? 'selected' : ''}`}
             onClick={() => {
@@ -879,6 +1041,51 @@ function App(): React.JSX.Element {
             <button className="primary-button" onClick={() => setDialog({ kind: 'group' })}>
               创建分组
             </button>
+          </section>
+        )}
+        {!loading && view === 'calendar' && (
+          <section className="global-page calendar-page">
+            <header className="page-header calendar-header">
+              <div>
+                <div className="eyebrow">全部分组</div>
+                <h1>{monthTitle}</h1>
+              </div>
+              <div className="calendar-navigation" aria-label="日历导航">
+                <button className="quiet-button" aria-label="上个月" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button>
+                <button className="quiet-button" aria-label="今天" onClick={() => setCalendarMonth(new Date())}>今天</button>
+                <button className="quiet-button" aria-label="下个月" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button>
+              </div>
+            </header>
+            <div className="calendar-weekdays" aria-hidden="true">
+              {['周日', '周一', '周二', '周三', '周四', '周五', '周六'].map((weekday) => (
+                <span key={weekday}>{weekday}</span>
+              ))}
+            </div>
+            <div className="calendar-grid" role="grid" aria-label={`${monthTitle}月历`}>
+              {monthDays.map((day) => {
+                const key = localDayKey(day)
+                const entries = calendarEntriesByDay.get(key) ?? []
+                const today = localDayKey(day) === localDayKey(new Date())
+                return (
+                  <div className={`calendar-day ${day.getMonth() === calendarMonth.getMonth() ? '' : 'is-adjacent'} ${today ? 'is-today' : ''}`} role="gridcell" key={key}>
+                    <span className="calendar-day-number">{day.getDate()}</span>
+                    <div className="calendar-day-entries">
+                      {entries.map((entry) => (
+                        <button
+                          key={`${entry.kind}-${entry.id}`}
+                          className={`calendar-entry ${entry.completedAt ? 'is-complete' : ''}`}
+                          aria-label={`${entry.completedAt ? '已完成，' : ''}${entry.groupName}，${entry.title}`}
+                          onClick={() => void openCalendarEntry(entry)}
+                        >
+                          <span className="calendar-entry-group">{entry.groupName}</span>
+                          <span className="calendar-entry-title">{entry.title}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           </section>
         )}
         {!loading && view === 'list' && selectedGroup && !selectedAttachmentTask && (
@@ -975,11 +1182,19 @@ function App(): React.JSX.Element {
                   </div>
                 ) : (
                   <ul className="item-list">
-                    {orderedItems.map((item) => (
+                    {orderedItems.map((item, index) => (
                       <li
                         id={`item-${item.id}`}
                         className={`item-row ${item.completedAt ? 'is-complete' : ''}`}
                         key={item.id}
+                        onDragOver={(event) => {
+                          if (event.dataTransfer.types.includes('application/x-taskhelper-order')) event.preventDefault()
+                        }}
+                        onDrop={(event) => {
+                          if (event.dataTransfer.getData('application/x-taskhelper-order') !== 'item') return
+                          event.preventDefault()
+                          void saveItemsOrder(moveBefore(orderedItems, event.dataTransfer.getData('text/plain'), item.id))
+                        }}
                       >
                         <button
                           className={`check-button ${item.completedAt ? 'checked' : ''}`}
@@ -1003,6 +1218,9 @@ function App(): React.JSX.Element {
                           {displayDate(item.dueAt)}
                         </div>
                         <div className="item-actions">
+                          <button className="order-drag-handle" draggable aria-label={`拖动事项：${item.title}`} onDragStart={(event) => startReorderDrag(event, 'item', item.id)}>⋮⋮</button>
+                          <button className="order-button" aria-label={`上移事项：${item.title}`} disabled={index === 0} onClick={() => void saveItemsOrder(moveBy(orderedItems, index, -1))}>↑</button>
+                          <button className="order-button" aria-label={`下移事项：${item.title}`} disabled={index === orderedItems.length - 1} onClick={() => void saveItemsOrder(moveBy(orderedItems, index, 1))}>↓</button>
                           <button
                             className="icon-button"
                             aria-label={`编辑${item.title}`}
@@ -1041,8 +1259,19 @@ function App(): React.JSX.Element {
                   </div>
                 ) : (
                   <ul className="attachment-task-list">
-                    {attachmentTasks.map((task) => (
-                      <li className="attachment-task-row" key={task.id}>
+                    {attachmentTasks.map((task, index) => (
+                      <li
+                        className="attachment-task-row"
+                        key={task.id}
+                        onDragOver={(event) => {
+                          if (event.dataTransfer.types.includes('application/x-taskhelper-order')) event.preventDefault()
+                        }}
+                        onDrop={(event) => {
+                          if (event.dataTransfer.getData('application/x-taskhelper-order') !== 'attachment-task') return
+                          event.preventDefault()
+                          void saveAttachmentTasksOrder(moveBefore(attachmentTasks, event.dataTransfer.getData('text/plain'), task.id))
+                        }}
+                      >
                         <button
                           className={`check-button ${task.completedAt ? 'checked' : ''}`}
                           aria-label={task.completedAt ? `恢复${task.title}` : `完成${task.title}`}
@@ -1074,6 +1303,11 @@ function App(): React.JSX.Element {
                         <div className="item-date">
                           <span>截止</span>
                           {displayDate(task.dueAt)}
+                        </div>
+                        <div className="item-actions">
+                          <button className="order-drag-handle" draggable aria-label={`拖动附件任务：${task.title}`} onDragStart={(event) => startReorderDrag(event, 'attachment-task', task.id)}>⋮⋮</button>
+                          <button className="order-button" aria-label={`上移附件任务：${task.title}`} disabled={index === 0} onClick={() => void saveAttachmentTasksOrder(moveBy(attachmentTasks, index, -1))}>↑</button>
+                          <button className="order-button" aria-label={`下移附件任务：${task.title}`} disabled={index === attachmentTasks.length - 1} onClick={() => void saveAttachmentTasksOrder(moveBy(attachmentTasks, index, 1))}>↓</button>
                         </div>
                       </li>
                     ))}
@@ -1364,7 +1598,7 @@ function App(): React.JSX.Element {
             ) : (
               <ul className="item-list">
                 {attachmentArchives.map((task) => (
-                  <li className="item-row is-complete" key={task.id}>
+                  <li className="item-row is-complete" id={`archive-task-${task.id}`} key={task.id}>
                     <span className="check-button checked" aria-hidden="true">
                       ✓
                     </span>

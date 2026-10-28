@@ -2,7 +2,7 @@
 
 ## 目标与顺序
 
-按 `docs/requirements.md` 与 `DESIGN.md` 完成个人本机任务管理应用。先收尾已实现的 macOS MVP 验收，再按数据依赖推进附件任务、文件资料、标签和主题，最后完成 Windows 系统外壳与双平台验收。每一阶段均以可演示功能、行为测试、真实页面检查和中文 Git 提交结束。
+按 `docs/requirements.md` 与 `DESIGN.md` 完成个人本机任务管理应用。当前按用户批准的设计推进 macOS 手动排序和全局月历；Windows 按用户决定暂缓。每一阶段均以可演示功能、行为测试、真实页面检查和中文 Git 提交结束。
 
 ## 里程碑
 
@@ -17,12 +17,15 @@
 | P6     | 手动主题          | 已完成 | 设置可选择并保存跟随系统、浅色、深色；系统模式即时响应系统外观，CSS 令牌控制页面、弹层、标签和焦点颜色。                                                        |
 | P7     | Windows 平台      | 进行中 | Windows 托盘生命周期、登录启动失败指引已实现并通过行为测试；x64/ARM64 NSIS 安装包已交叉构建，仍需 Windows 实机验收安装、应用内提醒、登录启动、文件操作、Ctrl+V 粘贴与托盘交互。 |
 | P8     | 完整产品交付      | 进行中 | 已按需求和设计验收清单建立场景矩阵；macOS 后台提醒列表刷新、注销登录启动及 Windows 实机矩阵仍待完成。                                                          |
+| P9     | 手动排序          | 已完成（macOS 首阶段） | 分组、临时事项和附件任务分别支持拖拽及键盘调整；SQLite 持久化，服务测试验证关闭/重开后顺序保留，Electron 页面验证键盘调整。实施记录见 [`docs/superpowers/plans/2026-10-28-manual-ordering.md`](docs/superpowers/plans/2026-10-28-manual-ordering.md)。 |
+| P10    | 全局月历          | 已完成（首阶段） | 汇总所有分组临时事项与附件任务；月视图按周日开周，已完成项（包括归档任务）置灰。Electron 页面验证月份导航和任务展示，自动化测试覆盖完成态与任务跳转；完整视图列为后续扩展。实施记录见 [`docs/superpowers/plans/2026-10-28-month-calendar.md`](docs/superpowers/plans/2026-10-28-month-calendar.md)。 |
 
 ## 类型化 API 契约
 
 接口的唯一实现基线是 [`src/shared/api.ts`](src/shared/api.ts) 中的 `TaskHelperApi`；preload 只暴露该类型覆盖的能力，IPC 成功或失败均使用 `ApiResult<T>` 结构。
 
 - `groups.list()`、`create({ name })`、`rename({ id, name })`、`delete({ id })`。
+- `groups.reorder({ orderedIds })`、`temporaryItems.reorder({ groupId, orderedIds })`、`attachmentTasks.reorder({ groupId, orderedIds })`。
 - `temporaryItems.list({ groupId })`、`create({ groupId, title, dueAt, reminderAt })`、`update({ id, title, dueAt, reminderAt })`、`delete({ id })`、`setCompleted({ id, completed })`。
 - `archives.listTemporary({ groupId? })`、`restoreTemporary({ id })`；应用内通知通过 `reminders.listNotifications()` 查询，并通过通知变化订阅刷新。
 - `attachmentTasks.list({ groupId, includeArchived? })`、`get({ id })`、`create(input)`、`update(input)`、`setCompleted({ id, completed })`、`archive({ id })`、`restore({ id })`、`setTags({ taskId, tagIds })`。
@@ -30,6 +33,7 @@
 - `files.chooseRootDirectory()` 返回更新后的设置；`chooseAndAddToTask({ taskId })`、`addDroppedToTask({ taskId, files })`、`addPathsToTask({ taskId, paths })` 导入资料；`readClipboardFiles()` 读取本机文件剪贴板；`list({ taskId })`、`previewImage({ id })`、`open({ id })`、`openTaskFolder({ taskId })` 管理资料查看与打开。
 - `tags.list()`、`create({ name, color })`、`rename({ id, name })`、`delete({ id })`、`listForTask({ taskId })`。
 - `settings.get()`、`setLaunchAtLogin({ enabled })`、`setLastSelectedGroup({ groupId })`、`setTheme({ theme: 'system' | 'light' | 'dark' })`。
+- `calendar.list({ startAt, endAt })` 查询本机时区可见月历网格范围，包含已归档附件任务。
 
 时间字段统一传输 ISO 8601 字符串；数据库与文件系统只由主进程访问。renderer 不直接调用 Node.js；拖放文件由 preload 解析本机路径，剪贴板文件由主进程读取并经类型化 API 传递。临时清单的文件拖放/粘贴只启动附件任务创建流程，不把资料挂到临时事项。数据库迁移按版本顺序执行，并保留旧数据。
 

@@ -62,12 +62,14 @@ function makeApi(overrides: Record<string, unknown> = {}): {
   const api = {
     groups: {
       list: vi.fn(async () => ({ ok: true, data: [group] })),
+      reorder: vi.fn(async () => ({ ok: true, data: undefined })),
       create: vi.fn(async ({ name }: { name: string }) => ({ ok: true, data: { ...group, name } })),
       rename: vi.fn(async () => ({ ok: true, data: group })),
       delete: vi.fn(async () => ({ ok: true, data: undefined }))
     },
     temporaryItems: {
       list: vi.fn(async () => ({ ok: true, data: [] })),
+      reorder: vi.fn(async () => ({ ok: true, data: undefined })),
       create: vi.fn(async () => ({ ok: true, data: item })),
       update: vi.fn(async () => ({ ok: true, data: item })),
       delete: vi.fn(async () => ({ ok: true, data: undefined })),
@@ -78,6 +80,7 @@ function makeApi(overrides: Record<string, unknown> = {}): {
     },
     attachmentTasks: {
       list: vi.fn(async () => ({ ok: true, data: [] as AttachmentTask[] })),
+      reorder: vi.fn(async () => ({ ok: true, data: undefined })),
       get: vi.fn(async () => ({ ok: true, data: attachmentTask })),
       create: vi.fn(async () => ({ ok: true, data: attachmentTask })),
       update: vi.fn(async () => ({ ok: true, data: attachmentTask })),
@@ -168,6 +171,7 @@ function makeApi(overrides: Record<string, unknown> = {}): {
         }
       }))
     },
+    calendar: { list: vi.fn(async () => ({ ok: true, data: [] })) },
     ...overrides
   }
   Object.assign(window, { taskHelper: api })
@@ -177,6 +181,131 @@ function makeApi(overrides: Record<string, unknown> = {}): {
 afterEach(cleanup)
 
 describe('TaskHelper 主界面', () => {
+  it('从全局导航进入月历并以周日开头查询 42 天可见范围', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: '日历' }))
+
+    expect(await screen.findByRole('heading', { name: /\d{4}年\d+月/ })).toBeTruthy()
+    expect(screen.getAllByRole('gridcell')).toHaveLength(42)
+    expect(api.calendar.list).toHaveBeenCalledOnce()
+    const range = vi.mocked(api.calendar.list).mock.calls[0][0]
+    expect(Date.parse(range.endAt) - Date.parse(range.startAt)).toBe(42 * 24 * 60 * 60 * 1000)
+    expect(screen.getByRole('button', { name: '上个月' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '下个月' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '今天' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '下个月' }))
+    expect(await screen.findByRole('heading', { name: /\d{4}年\d+月/ })).toBeTruthy()
+    expect(api.calendar.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('月历显示并置灰已完成事项和已归档附件任务，点击归档任务定位到归档页', async () => {
+    const user = userEvent.setup()
+    const { api, item, attachmentTask, group } = makeApi()
+    const archivedTask = { ...attachmentTask, completedAt: group.updatedAt, archivedAt: group.updatedAt }
+    api.calendar.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        { id: item.id, groupId: group.id, groupName: group.name, title: item.title, kind: 'temporaryItem' as const, dueAt: item.dueAt, completedAt: group.updatedAt, archivedAt: null },
+        { id: archivedTask.id, groupId: group.id, groupName: group.name, title: archivedTask.title, kind: 'attachmentTask' as const, dueAt: archivedTask.dueAt, completedAt: archivedTask.completedAt, archivedAt: archivedTask.archivedAt }
+      ]
+    }))
+    api.attachmentTasks.list = vi.fn(async ({ includeArchived }: { groupId: string; includeArchived?: boolean }) => ({
+      ok: true as const,
+      data: includeArchived ? [archivedTask] : []
+    }))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '日历' }))
+
+    const completedItem = await screen.findByRole('button', { name: `已完成，${group.name}，${item.title}` })
+    expect(completedItem.className).toContain('is-complete')
+    const completedTask = screen.getByRole('button', { name: `已完成，${group.name}，${attachmentTask.title}` })
+    expect(completedTask.className).toContain('is-complete')
+    await user.click(completedTask)
+
+    expect(await screen.findByRole('heading', { name: '归档' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '附件任务' }).getAttribute('aria-pressed')).toBe('true')
+    expect(await screen.findByText(attachmentTask.title)).toBeTruthy()
+    expect(document.getElementById(`archive-task-${attachmentTask.id}`)).toBeTruthy()
+  })
+
+  it('通过键盘上移按钮持久调整分组、临时事项和附件任务顺序', async () => {
+    const user = userEvent.setup()
+    const { api, group, item, attachmentTask } = makeApi()
+    const secondGroup: Group = { ...group, id: 'group-2', name: '生活' }
+    const secondItem: TemporaryItem = { ...item, id: 'item-2', title: '买菜' }
+    const secondTask: AttachmentTask = { ...attachmentTask, id: 'attachment-2', title: '整理照片' }
+    api.groups.list = vi.fn(async () => ({ ok: true as const, data: [group, secondGroup] }))
+    api.temporaryItems.list = vi.fn(async () => ({ ok: true as const, data: [item, secondItem] }))
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask, secondTask] }))
+    render(<App />)
+    await screen.findByRole('heading', { name: group.name })
+
+    await user.click(screen.getByRole('button', { name: `上移分组：${secondGroup.name}` }))
+    expect(api.groups.reorder).toHaveBeenCalledWith({ orderedIds: [secondGroup.id, group.id] })
+    await user.click(screen.getByRole('button', { name: secondGroup.name }))
+    await screen.findByText('买菜')
+
+    await user.click(screen.getByRole('button', { name: '上移事项：买菜' }))
+    expect(api.temporaryItems.reorder).toHaveBeenCalledWith({
+      groupId: secondGroup.id,
+      orderedIds: [secondItem.id, item.id]
+    })
+    await user.click(screen.getByRole('button', { name: '上移附件任务：整理照片' }))
+    expect(api.attachmentTasks.reorder).toHaveBeenCalledWith({
+      groupId: secondGroup.id,
+      orderedIds: [secondTask.id, attachmentTask.id]
+    })
+  })
+
+  it('拖动分组手柄时提交新的完整顺序', async () => {
+    const { api, group } = makeApi()
+    const secondGroup: Group = { ...group, id: 'group-2', name: '生活' }
+    api.groups.list = vi.fn(async () => ({ ok: true as const, data: [group, secondGroup] }))
+    render(<App />)
+    await screen.findByRole('heading', { name: group.name })
+    const stored = new Map<string, string>()
+    const dataTransfer = {
+      effectAllowed: 'move',
+      setData: (type: string, value: string) => stored.set(type, value),
+      getData: (type: string) => stored.get(type) ?? '',
+      get types() { return [...stored.keys()] }
+    }
+    const handle = screen.getByRole('button', { name: `拖动分组：${group.name}` })
+    const target = screen.getByRole('button', { name: secondGroup.name }).parentElement
+    if (!target) throw new Error('目标分组行应存在')
+    fireEvent.dragStart(handle, { dataTransfer })
+    fireEvent.dragOver(target, { dataTransfer })
+    fireEvent.drop(target, { dataTransfer })
+
+    expect(api.groups.reorder).toHaveBeenCalledWith({ orderedIds: [secondGroup.id, group.id] })
+  })
+
+  it('月历点击未归档临时事项打开编辑，点击附件任务进入详情', async () => {
+    const user = userEvent.setup()
+    const { api, item, attachmentTask, group } = makeApi()
+    api.calendar.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        { id: item.id, groupId: group.id, groupName: group.name, title: item.title, kind: 'temporaryItem' as const, dueAt: item.dueAt, completedAt: null, archivedAt: null },
+        { id: attachmentTask.id, groupId: group.id, groupName: group.name, title: attachmentTask.title, kind: 'attachmentTask' as const, dueAt: attachmentTask.dueAt, completedAt: null, archivedAt: null }
+      ]
+    }))
+    api.temporaryItems.list = vi.fn(async () => ({ ok: true as const, data: [item] }))
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '日历' }))
+    await user.click(await screen.findByRole('button', { name: `${group.name}，${item.title}` }))
+
+    expect(await screen.findByRole('dialog', { name: '编辑事项' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '取消' }))
+    await user.click(await screen.findByRole('button', { name: '日历' }))
+    await user.click(await screen.findByRole('button', { name: `${group.name}，${attachmentTask.title}` }))
+    expect(await screen.findByRole('heading', { name: attachmentTask.title })).toBeTruthy()
+  })
+
   it('在双列工作台同时显示两类任务，并创建带必填截止时间的附件任务', async () => {
     const user = userEvent.setup()
     const { api, group } = makeApi()
@@ -785,6 +914,7 @@ describe('TaskHelper 主界面', () => {
 function makeApiGroupsEmpty(): TaskHelperApi['groups'] {
   return {
     list: vi.fn(async () => ({ ok: true as const, data: [] as Group[] })),
+    reorder: vi.fn(async () => ({ ok: true as const, data: undefined })),
     create: vi.fn(async () => ({ ok: true as const, data: {} as Group })),
     rename: vi.fn(async () => ({ ok: true as const, data: {} as Group })),
     delete: vi.fn(async () => ({ ok: true as const, data: undefined }))
@@ -794,6 +924,7 @@ function makeApiGroupsEmpty(): TaskHelperApi['groups'] {
 function makeApiTemporaryItems(item: TemporaryItem): TaskHelperApi['temporaryItems'] {
   return {
     list: vi.fn(async () => ({ ok: true as const, data: [] as TemporaryItem[] })),
+    reorder: vi.fn(async () => ({ ok: true as const, data: undefined })),
     create: vi.fn(async () => ({ ok: true as const, data: item })),
     update: vi.fn(async () => ({ ok: true as const, data: item })),
     delete: vi.fn(async () => ({ ok: true as const, data: undefined })),

@@ -28,16 +28,32 @@ describe('本机 SQLite 持久化', () => {
       reminderAt: null
     })
     if (!item.ok) throw new Error('有效事项应创建成功')
+    const secondGroup = createGroupService(firstRun).create({ name: '生活' })
+    if (!secondGroup.ok) throw new Error('第二个分组应创建成功')
+    const secondItem = createTemporaryItemService(firstRun).create({
+      groupId: group.data.id,
+      title: '稍后处理',
+      dueAt: '2026-10-30T10:00:00.000Z',
+      reminderAt: null
+    })
+    if (!secondItem.ok) throw new Error('第二个事项应创建成功')
+    expect(createGroupService(firstRun).reorder({ orderedIds: [secondGroup.data.id, group.data.id] }).ok).toBe(true)
+    expect(
+      createTemporaryItemService(firstRun).reorder({
+        groupId: group.data.id,
+        orderedIds: [secondItem.data.id, item.data.id]
+      }).ok
+    ).toBe(true)
     firstRun.close()
 
     const secondRun = createAppDatabase(filename)
     expect(createGroupService(secondRun).list()).toMatchObject({
       ok: true,
-      data: [{ id: group.data.id, name: '本机资料' }]
+      data: [{ id: secondGroup.data.id, name: '生活' }, { id: group.data.id, name: '本机资料' }]
     })
     expect(createTemporaryItemService(secondRun).list({ groupId: group.data.id })).toMatchObject({
       ok: true,
-      data: [{ id: item.data.id, title: '重启后继续处理' }]
+      data: [{ id: secondItem.data.id, title: '稍后处理' }, { id: item.data.id, title: '重启后继续处理' }]
     })
     secondRun.close()
   })
