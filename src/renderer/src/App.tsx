@@ -189,6 +189,7 @@ function App(): React.JSX.Element {
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null)
   const [items, setItems] = useState<TemporaryItem[]>([])
   const [attachmentTasks, setAttachmentTasks] = useState<AttachmentTask[]>([])
+  const [unfinishedSubtaskCounts, setUnfinishedSubtaskCounts] = useState<Record<string, number>>({})
   const [availableTags, setAvailableTags] = useState<Tag[]>([])
   const [attachmentTaskTags, setAttachmentTaskTags] = useState<Record<string, Tag[]>>({})
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([])
@@ -309,9 +310,10 @@ function App(): React.JSX.Element {
         return
       }
       setAttachmentTasks(result.data)
-      const tagResults = await Promise.all(
-        result.data.map((task) => api.tags.listForTask({ taskId: task.id }))
-      )
+      const [tagResults, subtaskResults] = await Promise.all([
+        Promise.all(result.data.map((task) => api.tags.listForTask({ taskId: task.id }))),
+        Promise.all(result.data.map((task) => api.subtasks.list({ taskId: task.id })))
+      ])
       setAttachmentTaskTags((current) => ({
         ...current,
         ...Object.fromEntries(
@@ -321,6 +323,18 @@ function App(): React.JSX.Element {
           })
         )
       }))
+      setUnfinishedSubtaskCounts(
+        Object.fromEntries(
+          result.data.flatMap((task, index) => {
+            const subtasks = subtaskResults[index]
+            if (!subtasks?.ok) {
+              if (subtasks) setError(subtasks.error.message)
+              return []
+            }
+            return [[task.id, subtasks.data.filter((subtask) => !subtask.completedAt).length]]
+          })
+        )
+      )
     },
     [api]
   )
@@ -1780,6 +1794,22 @@ function App(): React.JSX.Element {
                           >
                             ↓
                           </button>
+                          {task.completedAt && unfinishedSubtaskCounts[task.id] !== undefined && (
+                            <button
+                              className="quiet-button"
+                              aria-label={
+                                unfinishedSubtaskCounts[task.id] === 0
+                                  ? `归档任务：${task.title}`
+                                  : `归档任务：${task.title}（还有 ${unfinishedSubtaskCounts[task.id]} 项子任务未完成）`
+                              }
+                              disabled={unfinishedSubtaskCounts[task.id] > 0}
+                              onClick={() => setDialog({ kind: 'archive-attachment-task', task })}
+                            >
+                              {unfinishedSubtaskCounts[task.id] === 0
+                                ? '归档'
+                                : `还有 ${unfinishedSubtaskCounts[task.id]} 项子任务未完成`}
+                            </button>
+                          )}
                         </div>
                       </li>
                     ))}

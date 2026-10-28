@@ -1168,6 +1168,53 @@ describe('TaskHelper 主界面', () => {
     expect(screen.queryByText('客户提案')).toBeNull()
   })
 
+  it('工作台列表为已完成且子任务全部完成的附件任务提供归档入口', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    const completedTask = { ...attachmentTask, completedAt: '2026-10-27T08:00:00.000Z' }
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [completedTask] }))
+
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: '归档任务：客户提案' }))
+    expect(screen.getByRole('alertdialog', { name: '归档附件任务？' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '确认归档' }))
+
+    await waitFor(() =>
+      expect(api.attachmentTasks.archive).toHaveBeenCalledWith({ id: completedTask.id })
+    )
+  })
+
+  it('工作台列表说明已完成附件任务仍有子任务未完成时不能归档', async () => {
+    const { api, attachmentTask } = makeApi()
+    const completedTask = { ...attachmentTask, completedAt: '2026-10-27T08:00:00.000Z' }
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [completedTask] }))
+    api.subtasks.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        {
+          id: 'subtask-1',
+          taskId: completedTask.id,
+          title: '提交材料',
+          dueAt: '2026-10-30T09:00:00.000Z',
+          reminderAt: null,
+          completedAt: null,
+          createdAt: completedTask.createdAt,
+          updatedAt: completedTask.updatedAt
+        }
+      ]
+    }))
+
+    render(<App />)
+
+    expect(
+      await screen.findByRole('button', {
+        name: '归档任务：客户提案（还有 1 项子任务未完成）'
+      })
+    ).toHaveProperty('disabled', true)
+    expect(api.attachmentTasks.archive).not.toHaveBeenCalled()
+  })
+
   it('启动时优先回到上次打开的分组', async () => {
     const groupA = {
       id: 'group-1',
