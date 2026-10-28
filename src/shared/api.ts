@@ -76,10 +76,12 @@ export interface CalendarEntry {
   groupId: string
   groupName: string
   title: string
-  kind: 'temporaryItem' | 'attachmentTask'
+  kind: 'temporaryItem' | 'attachmentTask' | 'subtask'
   dueAt: string
   completedAt: string | null
   archivedAt: string | null
+  parentTaskId?: string
+  parentTaskTitle?: string
 }
 
 export interface FileImportResult {

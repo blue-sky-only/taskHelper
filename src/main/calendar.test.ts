@@ -22,7 +22,7 @@ describe('全局月历范围查询', () => {
 
   afterEach(() => database.close())
 
-  it('返回范围内所有分组的临时事项和附件任务，包含已完成及已归档任务但不包含子任务', () => {
+  it('返回范围内临时事项、附件任务和按自身截止时间排列的子任务', () => {
     const items = createTemporaryItemService(database)
     const temporary = items.create({
       groupId,
@@ -47,8 +47,8 @@ describe('全局月历范围查询', () => {
     if (!task.ok) throw new Error('附件任务应创建成功')
     const subtask = createAttachmentSubtaskService(database).create({
       taskId: task.data.id,
-      title: '不单独展示的子任务',
-      dueAt: '2026-10-02T11:00:00.000Z',
+      title: '按日期显示的子任务',
+      dueAt: '2026-10-03T11:00:00.000Z',
       reminderAt: null
     })
     if (!subtask.ok) throw new Error('子任务应创建成功')
@@ -62,7 +62,19 @@ describe('全局月历范围查询', () => {
       ok: true,
       data: [
         { id: temporary.data.id, kind: 'temporaryItem', completedAt: expect.any(String), archivedAt: null },
-        { id: task.data.id, kind: 'attachmentTask', completedAt: expect.any(String), archivedAt: expect.any(String) }
+        { id: task.data.id, kind: 'attachmentTask', completedAt: expect.any(String), archivedAt: expect.any(String) },
+        {
+          id: subtask.data.id,
+          kind: 'subtask',
+          title: '按日期显示的子任务',
+          groupId,
+          groupName: '工作',
+          dueAt: '2026-10-03T11:00:00.000Z',
+          completedAt: expect.any(String),
+          archivedAt: expect.any(String),
+          parentTaskId: task.data.id,
+          parentTaskTitle: '归档任务'
+        }
       ]
     })
   })

@@ -505,18 +505,23 @@ function App(): React.JSX.Element {
 
   async function openCalendarEntry(entry: CalendarEntry): Promise<void> {
     setError('')
-    if (entry.kind === 'attachmentTask' && entry.archivedAt) {
+    const parentTaskId = entry.kind === 'subtask' ? entry.parentTaskId : entry.id
+    if ((entry.kind === 'attachmentTask' || entry.kind === 'subtask') && entry.archivedAt) {
       setArchiveKind('attachment')
       setArchiveGroupId(entry.groupId)
-      setFocusArchiveTaskId(entry.id)
+      setFocusArchiveTaskId(parentTaskId ?? entry.id)
       lastScrolledArchiveTaskId.current = null
       setView('archive')
       return
     }
     setSelectedGroupId(entry.groupId)
     setView('list')
-    if (entry.kind === 'attachmentTask') {
-      setSelectedAttachmentTaskId(entry.id)
+    if (entry.kind === 'attachmentTask' || entry.kind === 'subtask') {
+      if (!parentTaskId) {
+        setError('找不到子任务所属的附件任务。')
+        return
+      }
+      setSelectedAttachmentTaskId(parentTaskId)
       return
     }
     const result = await api.temporaryItems.list({ groupId: entry.groupId })
@@ -577,11 +582,12 @@ function App(): React.JSX.Element {
   }
 
   function renderCalendarEntry(entry: CalendarEntry, showTime = false): React.JSX.Element {
+    const isSubtask = entry.kind === 'subtask'
     return (
       <button
         key={`${entry.kind}-${entry.id}`}
-        className={`calendar-entry ${showTime ? 'calendar-timeline-entry' : ''} ${entry.completedAt ? 'is-complete' : ''}`}
-        aria-label={`${entry.completedAt ? '已完成，' : ''}${entry.groupName}，${entry.title}`}
+        className={`calendar-entry ${isSubtask ? 'calendar-entry-subtask' : ''} ${showTime ? 'calendar-timeline-entry' : ''} ${entry.completedAt ? 'is-complete' : ''}`}
+        aria-label={`${entry.completedAt ? '已完成，' : ''}${isSubtask ? '子任务，' : ''}${entry.groupName}，${isSubtask ? `${entry.parentTaskTitle ?? '主任务'}，` : ''}${entry.title}`}
         onClick={() => void openCalendarEntry(entry)}
       >
         {showTime && (
@@ -592,6 +598,9 @@ function App(): React.JSX.Element {
           </time>
         )}
         <span className="calendar-entry-group">{entry.groupName}</span>
+        {isSubtask && (
+          <span className="calendar-entry-parent">↳ {entry.parentTaskTitle ?? '主任务'}</span>
+        )}
         <span className="calendar-entry-title">{entry.title}</span>
       </button>
     )

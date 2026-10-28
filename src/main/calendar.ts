@@ -6,10 +6,12 @@ export interface CalendarEntry {
   groupId: string
   groupName: string
   title: string
-  kind: 'temporaryItem' | 'attachmentTask'
+  kind: 'temporaryItem' | 'attachmentTask' | 'subtask'
   dueAt: string
   completedAt: string | null
   archivedAt: string | null
+  parentTaskId?: string
+  parentTaskTitle?: string
 }
 
 export interface CalendarService {
@@ -55,10 +57,22 @@ export function createCalendarService(database: Database.Database): CalendarServ
           WHERE julianday(task.due_at) >= julianday(?) AND julianday(task.due_at) < julianday(?)
         `)
         .all(input.startAt, input.endAt) as CalendarRow[]
+      const subtasks = database
+        .prepare(`
+          SELECT subtask.id, task.group_id, groups.name AS group_name, subtask.title,
+            subtask.due_at, subtask.completed_at, task.archived_at,
+            task.id AS parent_task_id, task.title AS parent_task_title
+          FROM attachment_subtasks AS subtask
+          INNER JOIN attachment_tasks AS task ON task.id = subtask.task_id
+          INNER JOIN groups ON groups.id = task.group_id
+          WHERE julianday(subtask.due_at) >= julianday(?) AND julianday(subtask.due_at) < julianday(?)
+        `)
+        .all(input.startAt, input.endAt) as CalendarRow[]
 
       const entries = [
         ...temporaryItems.map((row) => toEntry(row, 'temporaryItem')),
-        ...attachmentTasks.map((row) => toEntry(row, 'attachmentTask'))
+        ...attachmentTasks.map((row) => toEntry(row, 'attachmentTask')),
+        ...subtasks.map((row) => toEntry(row, 'subtask'))
       ].sort((left, right) =>
         Date.parse(left.dueAt) - Date.parse(right.dueAt) ||
         left.groupName.localeCompare(right.groupName) ||
@@ -78,6 +92,8 @@ interface CalendarRow {
   due_at: string
   completed_at: string | null
   archived_at: string | null
+  parent_task_id?: string
+  parent_task_title?: string
 }
 
 function toEntry(row: CalendarRow, kind: CalendarEntry['kind']): CalendarEntry {
@@ -89,6 +105,9 @@ function toEntry(row: CalendarRow, kind: CalendarEntry['kind']): CalendarEntry {
     kind,
     dueAt: row.due_at,
     completedAt: row.completed_at,
-    archivedAt: row.archived_at
+    archivedAt: row.archived_at,
+    ...(kind === 'subtask'
+      ? { parentTaskId: row.parent_task_id, parentTaskTitle: row.parent_task_title }
+      : {})
   }
 }

@@ -528,6 +528,42 @@ describe('TaskHelper 主界面', () => {
     expect(await screen.findByRole('heading', { name: attachmentTask.title })).toBeTruthy()
   })
 
+  it('月历和周视图按子任务截止日期显示层级，并从子任务打开主任务', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask, group } = makeApi()
+    const subtaskEntry = {
+      id: 'subtask-1',
+      groupId: group.id,
+      groupName: group.name,
+      title: '准备材料',
+      kind: 'subtask' as const,
+      dueAt: new Date(2026, 9, 29, 10).toISOString(),
+      completedAt: '2026-10-28T10:00:00.000Z',
+      archivedAt: null,
+      parentTaskId: attachmentTask.id,
+      parentTaskTitle: attachmentTask.title
+    }
+    api.calendar.list = vi.fn(async () => ({ ok: true as const, data: [subtaskEntry] }))
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '日历' }))
+
+    const monthEntry = await screen.findByRole('button', {
+      name: `已完成，子任务，${group.name}，${attachmentTask.title}，准备材料`
+    })
+    expect(monthEntry.className).toContain('is-complete')
+    expect(monthEntry.className).toContain('calendar-entry-subtask')
+    expect(monthEntry.textContent).toContain(attachmentTask.title)
+
+    await user.selectOptions(await screen.findByRole('combobox', { name: '日历视图' }), 'week')
+    const weekEntry = await screen.findByRole('button', {
+      name: `已完成，子任务，${group.name}，${attachmentTask.title}，准备材料`
+    })
+    expect(weekEntry.className).toContain('calendar-entry-subtask')
+    await user.click(weekEntry)
+    expect(await screen.findByRole('heading', { name: attachmentTask.title })).toBeTruthy()
+  })
+
   it('在双列工作台同时显示两类任务，并创建带必填截止时间的附件任务', async () => {
     const user = userEvent.setup()
     const { api, group } = makeApi()

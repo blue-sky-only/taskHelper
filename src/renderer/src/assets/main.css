@@ -1058,6 +1058,11 @@ h1 {
 .calendar-entry:hover {
   outline: 1px solid var(--accent);
 }
+.calendar-entry-subtask {
+  margin-left: 8px;
+  border-left: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface));
+}
 .calendar-entry.is-complete {
   color: var(--muted);
   background: color-mix(in srgb, var(--muted) 16%, var(--surface));
@@ -1074,6 +1079,14 @@ h1 {
 .calendar-entry-title {
   min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calendar-entry-parent {
+  flex: 0 1 auto;
+  max-width: 45%;
+  overflow: hidden;
+  opacity: 0.8;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
