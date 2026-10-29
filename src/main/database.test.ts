@@ -118,10 +118,24 @@ describe('本机 SQLite 持久化', () => {
         'attachment_subtasks',
         'attachments',
         'tags',
-        'attachment_task_tags'
+        'attachment_task_tags',
+        'temporary_item_tags',
+        'attachment_subtask_tags'
       ])
     )
-    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3, 4, 5])
+    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3, 4, 5, 6])
+    for (const table of ['temporary_items', 'attachment_tasks', 'attachment_subtasks']) {
+      expect(
+        (upgraded.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(
+          ({ name }) => name
+        )
+      ).toContain('quadrant')
+    }
+    expect(() =>
+      upgraded
+        .prepare('UPDATE temporary_items SET quadrant = ? WHERE id = ?')
+        .run('custom-quadrant', item.id)
+    ).toThrow()
     expect(upgraded.prepare("SELECT value FROM settings WHERE key = 'theme'").get()).toEqual({
       value: 'system'
     })

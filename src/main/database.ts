@@ -203,5 +203,37 @@ export function createAppDatabase(filename: string): Database.Database {
     })()
   }
 
+  const quadrantMigration = database
+    .prepare('SELECT version FROM schema_migrations WHERE version = 6')
+    .get()
+  if (!quadrantMigration) {
+    database.transaction(() => {
+      database.exec(`
+        ALTER TABLE temporary_items ADD COLUMN quadrant TEXT
+          CHECK (quadrant IS NULL OR quadrant IN ('urgentImportant', 'importantNotUrgent', 'notImportantUrgent', 'notImportantNotUrgent'));
+        ALTER TABLE attachment_tasks ADD COLUMN quadrant TEXT
+          CHECK (quadrant IS NULL OR quadrant IN ('urgentImportant', 'importantNotUrgent', 'notImportantUrgent', 'notImportantNotUrgent'));
+        ALTER TABLE attachment_subtasks ADD COLUMN quadrant TEXT
+          CHECK (quadrant IS NULL OR quadrant IN ('urgentImportant', 'importantNotUrgent', 'notImportantUrgent', 'notImportantNotUrgent'));
+
+        CREATE TABLE temporary_item_tags (
+          item_id TEXT NOT NULL REFERENCES temporary_items(id) ON DELETE CASCADE,
+          tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+          PRIMARY KEY (item_id, tag_id)
+        );
+        CREATE TABLE attachment_subtask_tags (
+          subtask_id TEXT NOT NULL REFERENCES attachment_subtasks(id) ON DELETE CASCADE,
+          tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+          PRIMARY KEY (subtask_id, tag_id)
+        );
+        CREATE INDEX temporary_item_tags_tag_idx ON temporary_item_tags(tag_id);
+        CREATE INDEX attachment_subtask_tags_tag_idx ON attachment_subtask_tags(tag_id);
+      `)
+      database
+        .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (6, ?)')
+        .run(new Date().toISOString())
+    })()
+  }
+
   return database
 }
