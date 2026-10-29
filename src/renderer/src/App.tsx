@@ -602,6 +602,7 @@ function App(): React.JSX.Element {
         key={`${entry.kind}-${entry.id}`}
         className={`calendar-entry ${isSubtask ? 'calendar-entry-subtask' : ''} ${showTime ? 'calendar-timeline-entry' : ''} ${entry.completedAt ? 'is-complete' : ''}`}
         aria-label={`${entry.completedAt ? '已完成，' : ''}${isSubtask ? '子任务，' : ''}${entry.groupName}，${isSubtask ? `${entry.parentTaskTitle ?? '主任务'}，` : ''}${entry.title}`}
+        title={`${entry.groupName} · ${isSubtask ? `主任务：${entry.parentTaskTitle ?? '主任务'} · 子任务：${entry.title}` : entry.title}`}
         onClick={() => void openCalendarEntry(entry)}
       >
         {showTime && (

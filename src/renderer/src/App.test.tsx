@@ -528,6 +528,34 @@ describe('TaskHelper 主界面', () => {
     expect(await screen.findByRole('heading', { name: attachmentTask.title })).toBeTruthy()
   })
 
+  it('日历条目悬浮提示保留被截断的完整任务名称', async () => {
+    const user = userEvent.setup()
+    const { api, item, group } = makeApi()
+    const longTitle = '完成年度项目复盘并整理全部会议记录和后续行动事项'
+    api.calendar.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        {
+          id: item.id,
+          groupId: group.id,
+          groupName: group.name,
+          title: longTitle,
+          kind: 'temporaryItem' as const,
+          dueAt: item.dueAt,
+          completedAt: null,
+          archivedAt: null
+        }
+      ]
+    }))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '日历' }))
+
+    const calendarEntry = await screen.findByRole('button', {
+      name: `${group.name}，${longTitle}`
+    })
+    expect(calendarEntry.getAttribute('title')).toBe(`${group.name} · ${longTitle}`)
+  })
+
   it('月历和周视图按子任务截止日期显示层级，并从子任务打开主任务', async () => {
     const user = userEvent.setup()
     const { api, attachmentTask, group } = makeApi()
@@ -554,6 +582,9 @@ describe('TaskHelper 主界面', () => {
     expect(monthEntry.className).toContain('is-complete')
     expect(monthEntry.className).toContain('calendar-entry-subtask')
     expect(monthEntry.textContent).toContain(attachmentTask.title)
+    expect(monthEntry.getAttribute('title')).toBe(
+      `${group.name} · 主任务：${attachmentTask.title} · 子任务：${subtaskEntry.title}`
+    )
 
     await user.selectOptions(await screen.findByRole('combobox', { name: '日历视图' }), 'week')
     const weekEntry = await screen.findByRole('button', {
