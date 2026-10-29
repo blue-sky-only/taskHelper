@@ -553,7 +553,17 @@ describe('TaskHelper 主界面', () => {
     const calendarEntry = await screen.findByRole('button', {
       name: `${group.name}，${longTitle}`
     })
-    expect(calendarEntry.getAttribute('title')).toBe(`${group.name} · ${longTitle}`)
+    await user.hover(calendarEntry)
+    const tooltip = await screen.findByRole('tooltip')
+    expect(tooltip.textContent).toBe(`${group.name} · ${longTitle}`)
+    expect(calendarEntry.getAttribute('aria-describedby')).toBe(tooltip.id)
+
+    fireEvent.focus(calendarEntry)
+    expect((await screen.findByRole('tooltip')).textContent).toBe(`${group.name} · ${longTitle}`)
+    fireEvent.mouseLeave(calendarEntry)
+    expect(screen.getByRole('tooltip').textContent).toBe(`${group.name} · ${longTitle}`)
+    fireEvent.blur(calendarEntry)
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
   it('月历和周视图按子任务截止日期显示层级，并从子任务打开主任务', async () => {
@@ -582,7 +592,8 @@ describe('TaskHelper 主界面', () => {
     expect(monthEntry.className).toContain('is-complete')
     expect(monthEntry.className).toContain('calendar-entry-subtask')
     expect(monthEntry.textContent).toContain(attachmentTask.title)
-    expect(monthEntry.getAttribute('title')).toBe(
+    await user.hover(monthEntry)
+    expect((await screen.findByRole('tooltip')).textContent).toBe(
       `${group.name} · 主任务：${attachmentTask.title} · 子任务：${subtaskEntry.title}`
     )
 

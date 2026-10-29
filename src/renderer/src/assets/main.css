@@ -1058,6 +1058,27 @@ h1 {
 .calendar-entry:hover {
   outline: 1px solid var(--accent);
 }
+.calendar-entry-tooltip {
+  position: fixed;
+  z-index: 1000;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 24px));
+  max-height: min(240px, 45vh);
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.calendar-entry-tooltip.is-above {
+  transform: translateY(-100%);
+}
 .calendar-entry-subtask {
   margin-left: 8px;
   border-left: 2px solid var(--accent);

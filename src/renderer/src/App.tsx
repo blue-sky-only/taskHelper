@@ -37,6 +37,13 @@ type Dialog =
   | { kind: 'delete-item'; item: TemporaryItem }
   | { kind: 'delete-group'; group: Group }
   | null
+type CalendarTooltip = {
+  key: string
+  text: string
+  left: number
+  top: number
+  placement: 'above' | 'below'
+} | null
 
 const tagColorOptions = [
   { name: '海松绿', color: '#368A82' },
@@ -206,6 +213,8 @@ function App(): React.JSX.Element {
   const [archives, setArchives] = useState<TemporaryItem[]>([])
   const [attachmentArchives, setAttachmentArchives] = useState<AttachmentTask[]>([])
   const [calendarEntries, setCalendarEntries] = useState<CalendarEntry[]>([])
+  const [hoveredCalendarTooltip, setHoveredCalendarTooltip] = useState<CalendarTooltip>(null)
+  const [focusedCalendarTooltip, setFocusedCalendarTooltip] = useState<CalendarTooltip>(null)
   const [calendarDate, setCalendarDate] = useState(() => new Date())
   const [calendarMode, setCalendarMode] = useState<CalendarMode>('month')
   const [focusArchiveTaskId, setFocusArchiveTaskId] = useState<string | null>(null)
@@ -234,6 +243,7 @@ function App(): React.JSX.Element {
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null
   const selectedAttachmentTask =
     attachmentTasks.find((task) => task.id === selectedAttachmentTaskId) ?? null
+  const calendarTooltip = focusedCalendarTooltip ?? hoveredCalendarTooltip
 
   const openItem = useCallback(
     (target: Pick<ReminderNotification, 'groupId' | 'itemId' | 'targetType' | 'parentTaskId'>) => {
@@ -597,13 +607,38 @@ function App(): React.JSX.Element {
 
   function renderCalendarEntry(entry: CalendarEntry, showTime = false): React.JSX.Element {
     const isSubtask = entry.kind === 'subtask'
+    const tooltipKey = `${entry.kind}-${entry.id}`
+    const tooltipText = `${entry.groupName} · ${isSubtask ? `主任务：${entry.parentTaskTitle ?? '主任务'} · 子任务：${entry.title}` : entry.title}`
+    const createTooltip = (element: HTMLButtonElement): NonNullable<CalendarTooltip> => {
+      const bounds = element.getBoundingClientRect()
+      const tooltipWidth = Math.min(360, window.innerWidth - 24)
+      const placement =
+        bounds.bottom + 130 < window.innerHeight || bounds.top < 130 ? 'below' : 'above'
+      return {
+        key: tooltipKey,
+        text: tooltipText,
+        left: Math.max(12, Math.min(bounds.left, window.innerWidth - tooltipWidth - 12)),
+        top: placement === 'below' ? bounds.bottom + 8 : bounds.top - 8,
+        placement
+      }
+    }
     return (
       <button
         key={`${entry.kind}-${entry.id}`}
         className={`calendar-entry ${isSubtask ? 'calendar-entry-subtask' : ''} ${showTime ? 'calendar-timeline-entry' : ''} ${entry.completedAt ? 'is-complete' : ''}`}
         aria-label={`${entry.completedAt ? '已完成，' : ''}${isSubtask ? '子任务，' : ''}${entry.groupName}，${isSubtask ? `${entry.parentTaskTitle ?? '主任务'}，` : ''}${entry.title}`}
-        title={`${entry.groupName} · ${isSubtask ? `主任务：${entry.parentTaskTitle ?? '主任务'} · 子任务：${entry.title}` : entry.title}`}
-        onClick={() => void openCalendarEntry(entry)}
+        aria-describedby={
+          calendarTooltip?.key === tooltipKey ? 'calendar-entry-tooltip' : undefined
+        }
+        onMouseEnter={(event) => setHoveredCalendarTooltip(createTooltip(event.currentTarget))}
+        onMouseLeave={() => setHoveredCalendarTooltip(null)}
+        onFocus={(event) => setFocusedCalendarTooltip(createTooltip(event.currentTarget))}
+        onBlur={() => setFocusedCalendarTooltip(null)}
+        onClick={() => {
+          setHoveredCalendarTooltip(null)
+          setFocusedCalendarTooltip(null)
+          void openCalendarEntry(entry)
+        }}
       >
         {showTime && (
           <time className="calendar-entry-time">
@@ -2752,6 +2787,16 @@ function App(): React.JSX.Element {
               </div>
             </div>
           )}
+        </div>
+      )}
+      {calendarTooltip && (
+        <div
+          id="calendar-entry-tooltip"
+          className={`calendar-entry-tooltip is-${calendarTooltip.placement}`}
+          role="tooltip"
+          style={{ left: calendarTooltip.left, top: calendarTooltip.top }}
+        >
+          {calendarTooltip.text}
         </div>
       )}
     </div>
