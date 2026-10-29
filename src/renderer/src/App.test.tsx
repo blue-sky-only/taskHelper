@@ -635,6 +635,102 @@ describe('TaskHelper 主界面', () => {
     )
   })
 
+  it('整行标记已过期的临时事项和附件任务，完成项保留完成样式', async () => {
+    const { api, item, attachmentTask } = makeApi()
+    const overdueAt = new Date(Date.now() - 60_000).toISOString()
+    api.temporaryItems.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        { ...item, dueAt: overdueAt },
+        {
+          ...item,
+          id: 'item-complete',
+          title: '已完成事项',
+          dueAt: overdueAt,
+          completedAt: new Date().toISOString()
+        }
+      ]
+    }))
+    api.attachmentTasks.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        { ...attachmentTask, dueAt: overdueAt },
+        {
+          ...attachmentTask,
+          id: 'attachment-complete',
+          title: '已完成附件任务',
+          dueAt: overdueAt,
+          completedAt: new Date().toISOString()
+        }
+      ]
+    }))
+
+    render(<App />)
+
+    const overdueItem = await screen.findByText(item.title)
+    expect(overdueItem.closest('li')?.className).toContain('is-overdue')
+    expect(within(overdueItem.closest('li')!).getByText('已逾期')).toBeTruthy()
+    expect(screen.getByText('已完成事项').closest('li')?.className).not.toContain('is-overdue')
+
+    const overdueTask = await screen.findByRole('button', {
+      name: `打开附件任务：${attachmentTask.title}`
+    })
+    expect(overdueTask.closest('li')?.className).toContain('is-overdue')
+    expect(within(overdueTask.closest('li')!).getByText('已逾期')).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: '打开附件任务：已完成附件任务' }).closest('li')?.className
+    ).not.toContain('is-overdue')
+  })
+
+  it('清单保持打开并越过截止时间时自动显示过期状态', async () => {
+    const { api, item } = makeApi()
+    const dueAt = new Date(Date.now() + 500).toISOString()
+    api.temporaryItems.list = vi.fn(async () => ({ ok: true as const, data: [{ ...item, dueAt }] }))
+
+    render(<App />)
+
+    const row = (await screen.findByText(item.title)).closest('li')!
+    expect(row.className).not.toContain('is-overdue')
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    await waitFor(() => expect(row.className).toContain('is-overdue'))
+  })
+
+  it('附件任务详情中的未完成子任务也显示过期状态', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    const subtask: AttachmentSubtask = {
+      id: 'subtask-overdue',
+      taskId: attachmentTask.id,
+      title: '提交材料',
+      dueAt: new Date(Date.now() - 60_000).toISOString(),
+      reminderAt: null,
+      completedAt: null,
+      createdAt: attachmentTask.createdAt,
+      updatedAt: attachmentTask.updatedAt
+    }
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    api.subtasks.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        subtask,
+        {
+          ...subtask,
+          id: 'subtask-complete',
+          title: '已完成子任务',
+          completedAt: new Date().toISOString()
+        }
+      ]
+    }))
+
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '打开附件任务：客户提案' }))
+
+    const row = (await screen.findByText(subtask.title)).closest('li')!
+    expect(row.className).toContain('is-overdue')
+    expect(within(row).getByText(/已逾期/)).toBeTruthy()
+    expect(screen.getByText('已完成子任务').closest('li')?.className).not.toContain('is-overdue')
+  })
+
   it('从附件任务列表进入详情并打开对应任务文件夹', async () => {
     const user = userEvent.setup()
     const { api, attachmentTask } = makeApi()

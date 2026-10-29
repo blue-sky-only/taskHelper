@@ -356,6 +356,11 @@ h1 {
   min-height: 72px;
   border-bottom: 1px solid var(--line);
 }
+.is-overdue {
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--danger) 9%, var(--surface));
+  box-shadow: inset 4px 0 var(--danger);
+}
 .attachment-task-list {
   margin: 0;
   padding: 0;
@@ -545,6 +550,16 @@ h1 {
   text-decoration: line-through;
 }
 .is-complete .item-date {
+  color: var(--muted);
+}
+.is-overdue .item-date,
+.is-overdue .item-date span,
+.is-overdue .item-meta {
+  color: var(--danger);
+}
+.is-complete .item-meta,
+.is-complete .item-date,
+.is-complete .item-date span {
   color: var(--muted);
 }
 .empty-list {

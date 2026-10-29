@@ -237,6 +237,7 @@ function App(): React.JSX.Element {
   const [loading, setLoading] = useState(true)
   const [focusItemId, setFocusItemId] = useState<string | null>(null)
   const [focusSubtaskId, setFocusSubtaskId] = useState<string | null>(null)
+  const [now, setNow] = useState(() => Date.now())
   const lastScrolledItemId = useRef<string | null>(null)
   const lastScrolledSubtaskId = useRef<string | null>(null)
   const lastScrolledArchiveTaskId = useRef<string | null>(null)
@@ -244,6 +245,25 @@ function App(): React.JSX.Element {
   const selectedAttachmentTask =
     attachmentTasks.find((task) => task.id === selectedAttachmentTaskId) ?? null
   const calendarTooltip = focusedCalendarTooltip ?? hoveredCalendarTooltip
+
+  useEffect(() => {
+    const nextDueAt = [...items, ...attachmentTasks, ...subtasks]
+      .filter((task) => !task.completedAt)
+      .map((task) => Date.parse(task.dueAt))
+      .filter((dueAt) => Number.isFinite(dueAt) && dueAt >= now)
+      .sort((left, right) => left - right)[0]
+    if (nextDueAt === undefined) return
+
+    const timeout = window.setTimeout(
+      () => setNow(Date.now()),
+      Math.min(nextDueAt - now + 1, 2_147_483_647)
+    )
+    return () => window.clearTimeout(timeout)
+  }, [attachmentTasks, items, now, subtasks])
+
+  function isOverdue(dueAt: string, completedAt: string | null): boolean {
+    return !completedAt && Date.parse(dueAt) < now
+  }
 
   const openItem = useCallback(
     (target: Pick<ReminderNotification, 'groupId' | 'itemId' | 'targetType' | 'parentTaskId'>) => {
@@ -1638,7 +1658,7 @@ function App(): React.JSX.Element {
                     {orderedItems.map((item, index) => (
                       <li
                         id={`item-${item.id}`}
-                        className={`item-row ${item.completedAt ? 'is-complete' : ''}`}
+                        className={`item-row ${item.completedAt ? 'is-complete' : ''} ${isOverdue(item.dueAt, item.completedAt) ? 'is-overdue' : ''}`}
                         key={item.id}
                         onDragOver={(event) => {
                           if (event.dataTransfer.types.includes('application/x-taskhelper-order'))
@@ -1677,7 +1697,7 @@ function App(): React.JSX.Element {
                           </div>
                         </div>
                         <div className="item-date">
-                          <span>截止</span>
+                          <span>{isOverdue(item.dueAt, item.completedAt) ? '已逾期' : '截止'}</span>
                           {displayDate(item.dueAt)}
                         </div>
                         <div className="item-actions">
@@ -1745,7 +1765,7 @@ function App(): React.JSX.Element {
                   <ul className="attachment-task-list">
                     {attachmentTasks.map((task, index) => (
                       <li
-                        className="attachment-task-row"
+                        className={`attachment-task-row ${task.completedAt ? 'is-complete' : ''} ${isOverdue(task.dueAt, task.completedAt) ? 'is-overdue' : ''}`}
                         key={task.id}
                         onDragOver={(event) => {
                           if (event.dataTransfer.types.includes('application/x-taskhelper-order'))
@@ -1796,7 +1816,7 @@ function App(): React.JSX.Element {
                           </div>
                         </div>
                         <div className="item-date">
-                          <span>截止</span>
+                          <span>{isOverdue(task.dueAt, task.completedAt) ? '已逾期' : '截止'}</span>
                           {displayDate(task.dueAt)}
                         </div>
                         <div className="item-actions">
@@ -1937,7 +1957,11 @@ function App(): React.JSX.Element {
               ) : (
                 <ul className="subtask-list">
                   {subtasks.map((subtask) => (
-                    <li className="subtask-row" id={`subtask-${subtask.id}`} key={subtask.id}>
+                    <li
+                      className={`subtask-row ${subtask.completedAt ? 'is-complete' : ''} ${isOverdue(subtask.dueAt, subtask.completedAt) ? 'is-overdue' : ''}`}
+                      id={`subtask-${subtask.id}`}
+                      key={subtask.id}
+                    >
                       <button
                         className={`check-button ${subtask.completedAt ? 'checked' : ''}`}
                         aria-label={
@@ -1956,7 +1980,9 @@ function App(): React.JSX.Element {
                         <div className="item-meta">
                           {subtask.completedAt
                             ? `完成于 ${displayDate(subtask.completedAt)}`
-                            : `截止 ${displayDate(subtask.dueAt)}`}
+                            : isOverdue(subtask.dueAt, subtask.completedAt)
+                              ? `已逾期 · 截止 ${displayDate(subtask.dueAt)}`
+                              : `截止 ${displayDate(subtask.dueAt)}`}
                           {subtask.reminderAt && ` · 提醒于 ${displayDate(subtask.reminderAt)}`}
                         </div>
                       </div>
