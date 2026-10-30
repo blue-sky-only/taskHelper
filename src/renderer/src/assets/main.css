@@ -311,6 +311,10 @@ input:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--focus) 55%, transparent);
   outline-offset: -3px;
 }
+.workspace-workbench {
+  margin-left: 0;
+  margin-right: 0;
+}
 .page-header {
   display: flex;
   align-items: end;

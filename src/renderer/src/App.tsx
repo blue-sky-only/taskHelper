@@ -1672,7 +1672,7 @@ function App(): React.JSX.Element {
       <main
         ref={workspaceRef}
         id="workspace-content"
-        className="workspace"
+        className={`workspace ${view === 'list' && selectedGroup ? 'workspace-workbench' : ''}`}
         aria-label="工作区"
         tabIndex={0}
       >

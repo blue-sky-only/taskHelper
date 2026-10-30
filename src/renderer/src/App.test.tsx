@@ -981,6 +981,7 @@ describe('TaskHelper 主界面', () => {
 
     const workspace = await screen.findByRole('main', { name: '工作区' })
     expect(workspace.tabIndex).toBe(0)
+    expect(workspace.className).toContain('workspace-workbench')
     await screen.findByText(item.title)
     Object.defineProperty(workspace, 'clientWidth', { configurable: true, value: 900 })
     Object.defineProperty(workspace, 'scrollWidth', { configurable: true, value: 1200 })
