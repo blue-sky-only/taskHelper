@@ -235,5 +235,29 @@ export function createAppDatabase(filename: string): Database.Database {
     })()
   }
 
+  const countdownMigration = database
+    .prepare('SELECT version FROM schema_migrations WHERE version = 7')
+    .get()
+  if (!countdownMigration) {
+    database.transaction(() => {
+      database.exec(`
+        CREATE TABLE countdowns (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          target_date TEXT NOT NULL,
+          yearly INTEGER NOT NULL CHECK (yearly IN (0, 1)),
+          note TEXT NOT NULL DEFAULT '',
+          style TEXT NOT NULL CHECK (style IN ('ocean', 'sunrise', 'forest', 'plum', 'graphite')),
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `)
+      database
+        .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (7, ?)')
+        .run(new Date().toISOString())
+    })()
+  }
+
   return database
 }

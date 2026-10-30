@@ -6,6 +6,7 @@ import type {
   Attachment,
   AttachmentSubtask,
   AttachmentTask,
+  Countdown,
   Group,
   TaskHelperApi,
   Tag,
@@ -60,7 +61,25 @@ function makeApi(overrides: Record<string, unknown> = {}): {
     createdAt: group.createdAt,
     updatedAt: group.updatedAt
   }
+  const countdown = {
+    id: 'countdown-1',
+    title: '生日',
+    targetDate: '2026-12-01',
+    yearly: true,
+    note: '',
+    style: 'ocean' as const,
+    sortOrder: 0,
+    createdAt: group.createdAt,
+    updatedAt: group.updatedAt
+  }
   const api = {
+    countdowns: {
+      list: vi.fn(async () => ({ ok: true, data: [] })),
+      create: vi.fn(async () => ({ ok: true, data: countdown })),
+      update: vi.fn(async () => ({ ok: true, data: countdown })),
+      delete: vi.fn(async () => ({ ok: true, data: undefined })),
+      reorder: vi.fn(async () => ({ ok: true, data: undefined }))
+    },
     groups: {
       list: vi.fn(async () => ({ ok: true, data: [group] })),
       reorder: vi.fn(async () => ({ ok: true, data: undefined })),
@@ -190,6 +209,52 @@ function makeApi(overrides: Record<string, unknown> = {}): {
 afterEach(cleanup)
 
 describe('TaskHelper 主界面', () => {
+  it('打开倒数日页面并创建一个事件卡片', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: '倒数日' }))
+    expect(await screen.findByRole('heading', { name: '倒数日' })).toBeTruthy()
+    expect(screen.getByText('还没有倒数日。添加一个重要日期开始记录。')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '新建倒数日' }))
+    await user.type(screen.getByRole('textbox', { name: '倒数日名称' }), '生日')
+    await user.type(screen.getByLabelText('目标日期'), '2026-12-01')
+    await user.click(screen.getByRole('button', { name: '保存倒数日' }))
+
+    expect(api.countdowns.create).toHaveBeenCalledWith(expect.objectContaining({
+      title: '生日', targetDate: '2026-12-01', yearly: false, style: 'ocean'
+    }))
+    expect(await screen.findByText('生日')).toBeTruthy()
+  })
+
+  it('支持通过卡片拖放调整顺序并写入本机排序', async () => {
+    const { api } = makeApi()
+    const first: Countdown = {
+      id: 'first', title: '第一个', targetDate: '2026-12-01', yearly: false, note: '', style: 'ocean',
+      sortOrder: 0, createdAt: '2026-10-30T00:00:00.000Z', updatedAt: '2026-10-30T00:00:00.000Z'
+    }
+    const second: Countdown = { ...first, id: 'second', title: '第二个', sortOrder: 1 }
+    api.countdowns.list = vi.fn(async () => ({ ok: true as const, data: [first, second] }))
+    render(<App />)
+    await userEvent.setup().click(await screen.findByRole('button', { name: '倒数日' }))
+    const firstCard = (await screen.findByText('第一个')).closest('article')!
+    const secondCard = screen.getByText('第二个').closest('article')!
+    const dataTransfer = {
+      setData: vi.fn(),
+      getData: vi.fn(() => 'first'),
+      effectAllowed: 'move',
+      dropEffect: 'move'
+    }
+
+    fireEvent.dragStart(screen.getByRole('button', { name: '拖动倒数日：第一个' }), { dataTransfer })
+    fireEvent.dragOver(secondCard, { dataTransfer })
+    fireEvent.drop(secondCard, { dataTransfer })
+
+    await waitFor(() => expect(api.countdowns.reorder).toHaveBeenCalledWith({ orderedIds: ['second', 'first'] }))
+    expect(firstCard.compareDocumentPosition(secondCard) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+  })
+
   it('侧边栏标签页创建的标签可供临时事项选择', async () => {
     const user = userEvent.setup()
     const { api, tag } = makeApi()

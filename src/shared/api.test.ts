@@ -2,6 +2,29 @@ import { describe, expect, it, vi } from 'vitest'
 import { createTaskHelperApi } from './api'
 
 describe('preload 提醒事件接口', () => {
+  it('通过类型化 API 管理倒数日并持久化顺序', async () => {
+    const invoke = vi.fn(async () => ({ ok: true as const, data: [] }))
+    const api = createTaskHelperApi(invoke)
+
+    await api.countdowns.list()
+    await api.countdowns.create({
+      title: '生日',
+      targetDate: '2026-12-01',
+      yearly: true,
+      note: '',
+      style: 'ocean'
+    })
+    await api.countdowns.reorder({ orderedIds: ['event-2', 'event-1'] })
+
+    expect(invoke.mock.calls).toEqual([
+      ['countdowns:list'],
+      ['countdowns:create', {
+        title: '生日', targetDate: '2026-12-01', yearly: true, note: '', style: 'ocean'
+      }],
+      ['countdowns:reorder', { orderedIds: ['event-2', 'event-1'] }]
+    ])
+  })
+
   it('通过类型化 API 将三个列表的重排请求发给对应 IPC', async () => {
     const invoke = vi.fn(async () => ({ ok: true as const, data: undefined }))
     const api = createTaskHelperApi(invoke)

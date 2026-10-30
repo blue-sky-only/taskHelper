@@ -71,6 +71,23 @@ export interface Tag {
   updatedAt: string
 }
 
+export type CountdownStyle = 'ocean' | 'sunrise' | 'forest' | 'plum' | 'graphite'
+
+export interface CountdownInput {
+  title: string
+  targetDate: string
+  yearly: boolean
+  note?: string
+  style: CountdownStyle
+}
+
+export interface Countdown extends Required<CountdownInput> {
+  id: string
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+}
+
 export type TaskTargetType = 'temporaryItem' | 'attachmentTask' | 'subtask'
 export type Quadrant =
   'urgentImportant' | 'importantNotUrgent' | 'notImportantUrgent' | 'notImportantNotUrgent'
@@ -134,6 +151,13 @@ export interface AppSettings {
 export type ThemePreference = 'system' | 'light' | 'dark'
 
 export interface TaskHelperApi {
+  countdowns: {
+    list(): Promise<ApiResult<Countdown[]>>
+    create(input: CountdownInput): Promise<ApiResult<Countdown>>
+    update(input: CountdownInput & { id: string }): Promise<ApiResult<Countdown>>
+    delete(input: { id: string }): Promise<ApiResult<void>>
+    reorder(input: { orderedIds: string[] }): Promise<ApiResult<void>>
+  }
   quadrants: {
     list(input?: {
       groupId?: string
@@ -283,6 +307,13 @@ export function createTaskHelperApi(
   }
 
   return {
+    countdowns: {
+      list: () => invoke('countdowns:list') as Promise<ApiResult<Countdown[]>>,
+      create: (input) => invoke('countdowns:create', input) as Promise<ApiResult<Countdown>>,
+      update: (input) => invoke('countdowns:update', input) as Promise<ApiResult<Countdown>>,
+      delete: (input) => invoke('countdowns:delete', input) as Promise<ApiResult<void>>,
+      reorder: (input) => invoke('countdowns:reorder', input) as Promise<ApiResult<void>>
+    },
     quadrants: {
       list: (input) => invoke('quadrants:list', input) as Promise<ApiResult<QuadrantEntry[]>>,
       set: (input) => invoke('quadrants:set', input) as Promise<ApiResult<void>>

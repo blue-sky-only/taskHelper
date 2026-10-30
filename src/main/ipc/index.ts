@@ -4,6 +4,7 @@ import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createArchiveService } from '../archives'
 import { createCalendarService } from '../calendar'
+import { createCountdownService } from '../countdowns'
 import { createQuadrantService } from '../quadrants'
 import { createAttachmentWorkflow } from '../attachment-workflow'
 import { createAttachmentStorageService } from '../attachment-storage'
@@ -37,6 +38,7 @@ export function registerTaskHelperIpcHandlers(
 ): void {
   registerGroupIpcHandlers(ipcMain, createGroupService(database))
   const items = createTemporaryItemService(database)
+  const countdowns = createCountdownService(database)
   const calendar = createCalendarService(database)
   const quadrants = createQuadrantService(database)
   const archives = createArchiveService(database)
@@ -66,6 +68,11 @@ export function registerTaskHelperIpcHandlers(
   ipcMain.handle('temporary-items:list', (_event, input) =>
     items.list((input ?? {}) as { groupId: string })
   )
+  ipcMain.handle('countdowns:list', () => countdowns.list())
+  ipcMain.handle('countdowns:create', (_event, input) => countdowns.create(input))
+  ipcMain.handle('countdowns:update', (_event, input) => countdowns.update(input))
+  ipcMain.handle('countdowns:delete', (_event, input) => countdowns.delete(input))
+  ipcMain.handle('countdowns:reorder', (_event, input) => countdowns.reorder(input))
   ipcMain.handle('calendar:list', (_event, input) =>
     calendar.list((input ?? {}) as { startAt: string; endAt: string })
   )

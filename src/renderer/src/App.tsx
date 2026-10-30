@@ -6,6 +6,8 @@ import type {
   AttachmentSubtask,
   AttachmentTask,
   CalendarEntry,
+  Countdown,
+  CountdownStyle,
   Group,
   Quadrant,
   QuadrantEntry,
@@ -15,8 +17,9 @@ import type {
   ThemePreference,
   TemporaryItem
 } from '../../shared/api'
+import { getCountdownDateState } from '../../shared/countdown-date'
 
-type View = 'list' | 'calendar' | 'quadrants' | 'archive' | 'notifications' | 'tags' | 'settings'
+type View = 'list' | 'calendar' | 'quadrants' | 'countdowns' | 'archive' | 'notifications' | 'tags' | 'settings'
 type ArchiveKind = 'temporary' | 'attachment'
 type CalendarMode = 'day' | 'week' | 'month' | 'year' | 'agenda' | 'multi-day' | 'multi-week'
 
@@ -37,6 +40,8 @@ const quadrants: Array<{ value: Quadrant; label: string; shortLabel: string }> =
 ]
 type Dialog =
   | { kind: 'group'; group?: Group }
+  | { kind: 'countdown'; countdown?: Countdown }
+  | { kind: 'delete-countdown'; countdown: Countdown }
   | { kind: 'item'; item?: TemporaryItem }
   | { kind: 'attachment-task'; task?: AttachmentTask; initialTitle?: string }
   | { kind: 'subtask'; taskId: string; subtask?: AttachmentSubtask }
@@ -225,6 +230,7 @@ function App(): React.JSX.Element {
   const [archives, setArchives] = useState<TemporaryItem[]>([])
   const [attachmentArchives, setAttachmentArchives] = useState<AttachmentTask[]>([])
   const [calendarEntries, setCalendarEntries] = useState<CalendarEntry[]>([])
+  const [countdowns, setCountdowns] = useState<Countdown[]>([])
   const [quadrantEntries, setQuadrantEntries] = useState<QuadrantEntry[]>([])
   const [quadrantGroupFilter, setQuadrantGroupFilter] = useState('')
   const [quadrantTypeFilter, setQuadrantTypeFilter] = useState('')
@@ -329,6 +335,59 @@ function App(): React.JSX.Element {
     } else setError(groupResult.error.message)
     setLoading(false)
   }, [api])
+
+  const loadCountdowns = useCallback(async () => {
+    const result = await api.countdowns.list()
+    if (result.ok) setCountdowns(result.data)
+    else setError(result.error.message)
+  }, [api])
+
+  async function saveCountdown(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault()
+    const form = event.currentTarget
+    const formData = new FormData(form)
+    const input = {
+      title: String(formData.get('title') ?? ''),
+      targetDate: String(formData.get('targetDate') ?? ''),
+      yearly: formData.get('yearly') === 'on',
+      note: String(formData.get('note') ?? ''),
+      style: String(formData.get('style') ?? 'ocean') as CountdownStyle
+    }
+    const result = dialog?.kind === 'countdown' && dialog.countdown
+      ? await api.countdowns.update({ id: dialog.countdown.id, ...input })
+      : await api.countdowns.create(input)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setCountdowns((current) => {
+      const exists = current.some(({ id }) => id === result.data.id)
+      return exists
+        ? current.map((countdown) => countdown.id === result.data.id ? result.data : countdown)
+        : [...current, result.data]
+    })
+    setError('')
+    setDialog(null)
+  }
+
+  async function removeCountdown(countdown: Countdown): Promise<void> {
+    const result = await api.countdowns.delete({ id: countdown.id })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setCountdowns((current) => current.filter(({ id }) => id !== countdown.id))
+    setDialog(null)
+  }
+
+  async function saveCountdownOrder(next: Countdown[]): Promise<void> {
+    setCountdowns(next)
+    const result = await api.countdowns.reorder({ orderedIds: next.map(({ id }) => id) })
+    if (!result.ok) {
+      setError(result.error.message)
+      void loadCountdowns()
+    }
+  }
 
   useEffect(() => {
     void Promise.resolve().then(loadGroups)
@@ -1535,6 +1594,17 @@ function App(): React.JSX.Element {
             <span className="nav-glyph">▦</span>日历
           </button>
           <button
+            className={`nav-row ${view === 'countdowns' ? 'selected' : ''}`}
+            aria-label="倒数日"
+            onClick={() => {
+              setView('countdowns')
+              setError('')
+              void loadCountdowns()
+            }}
+          >
+            <span className="nav-glyph">◷</span>倒数日
+          </button>
+          <button
             className={`nav-row ${view === 'archive' ? 'selected' : ''}`}
             onClick={() => {
               setView('archive')
@@ -1599,6 +1669,83 @@ function App(): React.JSX.Element {
             <button className="primary-button" onClick={() => setDialog({ kind: 'group' })}>
               创建分组
             </button>
+          </section>
+        )}
+        {!loading && view === 'countdowns' && (
+          <section className="global-page countdowns-page">
+            <header className="page-header">
+              <div>
+                <div className="eyebrow">重要日期</div>
+                <h1>倒数日</h1>
+              </div>
+              <button className="primary-button" onClick={() => setDialog({ kind: 'countdown' })}>
+                新建倒数日
+              </button>
+            </header>
+            {countdowns.length === 0 ? (
+              <div className="empty-list">
+                <span className="empty-rule" />
+                <p>还没有倒数日。添加一个重要日期开始记录。</p>
+                <button className="text-button" onClick={() => setDialog({ kind: 'countdown' })}>
+                  添加日期
+                </button>
+              </div>
+            ) : (
+              <div className="countdown-grid" aria-label="倒数日列表">
+                {countdowns.map((countdown, index) => {
+                  const state = getCountdownDateState(
+                    countdown.targetDate,
+                    countdown.yearly,
+                    localDayKey(new Date(now))
+                  )
+                  return (
+                    <article
+                      className={`countdown-card countdown-${countdown.style}`}
+                      key={countdown.id}
+                      onDragOver={(event) => event.preventDefault()}
+                      onDrop={(event) => {
+                        event.preventDefault()
+                        const draggedId = event.dataTransfer.getData('text/plain')
+                        if (draggedId) void saveCountdownOrder(moveBefore(countdowns, draggedId, countdown.id))
+                      }}
+                    >
+                      <div className="countdown-card-top">
+                        <div>
+                          <h2>{countdown.title}</h2>
+                          <p>{countdown.yearly ? '每年纪念' : '重要日期'}</p>
+                        </div>
+                        <div className="countdown-card-actions">
+                          <button
+                            className="order-drag-handle"
+                            aria-label={`拖动倒数日：${countdown.title}`}
+                            draggable
+                            onDragStart={(event) => {
+                              event.dataTransfer.effectAllowed = 'move'
+                              event.dataTransfer.setData('text/plain', countdown.id)
+                            }}
+                          >
+                            ⠿
+                          </button>
+                          <button className="order-button" aria-label={`编辑倒数日：${countdown.title}`} onClick={() => setDialog({ kind: 'countdown', countdown })}>编辑</button>
+                          <button className="order-button" aria-label={`上移倒数日：${countdown.title}`} disabled={index === 0} onClick={() => void saveCountdownOrder(moveBy(countdowns, index, -1))}>↑</button>
+                          <button className="order-button" aria-label={`下移倒数日：${countdown.title}`} disabled={index === countdowns.length - 1} onClick={() => void saveCountdownOrder(moveBy(countdowns, index, 1))}>↓</button>
+                          <button className="order-button countdown-delete" aria-label={`删除倒数日：${countdown.title}`} onClick={() => setDialog({ kind: 'delete-countdown', countdown })}>删除</button>
+                        </div>
+                      </div>
+                      <div className="countdown-number" aria-label={state.kind === 'today' ? '今天' : `${state.kind === 'elapsed' ? '已过' : '还有'} ${state.days} 天`}>
+                        {state.kind === 'today' ? '今天' : state.days}
+                        {state.kind !== 'today' && <span>天</span>}
+                      </div>
+                      <p className="countdown-date-line">
+                        {state.kind === 'elapsed' ? `距 ${state.nextDate} 已过` : `目标日期 ${state.nextDate}`}
+                        {state.kind === 'elapsed' ? ` ${state.days} 天` : ''}
+                      </p>
+                      {countdown.note && <p className="countdown-note">{countdown.note}</p>}
+                    </article>
+                  )
+                })}
+              </div>
+            )}
           </section>
         )}
         {!loading && view === 'quadrants' && (
@@ -2943,6 +3090,65 @@ function App(): React.JSX.Element {
               </div>
             </form>
           )}
+          {dialog.kind === 'countdown' && (
+            <form
+              className="dialog countdown-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="countdown-dialog-title"
+              onSubmit={(event) => void saveCountdown(event)}
+            >
+              <h2 id="countdown-dialog-title">{dialog.countdown ? '编辑倒数日' : '新建倒数日'}</h2>
+              <label>
+                名称
+                <input
+                  autoFocus
+                  name="title"
+                  aria-label="倒数日名称"
+                  required
+                  maxLength={80}
+                  defaultValue={dialog.countdown?.title ?? ''}
+                />
+              </label>
+              <label>
+                目标日期
+                <input
+                  name="targetDate"
+                  aria-label="目标日期"
+                  type="date"
+                  required
+                  defaultValue={dialog.countdown?.targetDate ?? ''}
+                />
+              </label>
+              <label className="countdown-repeat-option">
+                <input
+                  name="yearly"
+                  type="checkbox"
+                  defaultChecked={dialog.countdown?.yearly ?? false}
+                />
+                每年重复
+              </label>
+              <label>
+                卡片颜色
+                <select name="style" aria-label="卡片颜色" defaultValue={dialog.countdown?.style ?? 'ocean'}>
+                  <option value="ocean">海湾青</option>
+                  <option value="sunrise">晨光橙</option>
+                  <option value="forest">森林绿</option>
+                  <option value="plum">暮紫</option>
+                  <option value="graphite">石墨灰</option>
+                </select>
+              </label>
+              <label>
+                备注
+                <textarea name="note" maxLength={240} defaultValue={dialog.countdown?.note ?? ''} />
+              </label>
+              {error && <p className="form-error" role="alert">{error}</p>}
+              <div className="dialog-actions">
+                <button type="button" className="quiet-button" onClick={() => setDialog(null)}>取消</button>
+                <button className="primary-button" type="submit">保存倒数日</button>
+              </div>
+            </form>
+          )}
           {dialog.kind === 'item' && (
             <form
               className="dialog"
@@ -3452,6 +3658,16 @@ function App(): React.JSX.Element {
                 >
                   确认删除
                 </button>
+              </div>
+            </div>
+          )}
+          {dialog.kind === 'delete-countdown' && (
+            <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-countdown-title">
+              <h2 id="delete-countdown-title">删除倒数日？</h2>
+              <p>“{dialog.countdown.title}”将从倒数日中永久移除。</p>
+              <div className="dialog-actions">
+                <button className="quiet-button" onClick={() => setDialog(null)}>取消</button>
+                <button className="primary-button destructive-button" onClick={() => void removeCountdown(dialog.countdown)}>确认删除</button>
               </div>
             </div>
           )}

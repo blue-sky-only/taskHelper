@@ -21,6 +21,30 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     temporaryDirectory = undefined
   })
 
+  it('通过类型化 preload 与统一 IPC 创建、查询和排序倒数日', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
+    } as unknown as Pick<IpcMain, 'handle'>
+    registerTaskHelperIpcHandlers(ipcMain, database)
+    const api = createTaskHelperApi(async (channel, ...args) => {
+      const handler = handlers.get(channel)
+      if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
+      return handler({}, ...args)
+    })
+
+    const created = await api.countdowns.create({
+      title: '生日', targetDate: '2026-12-01', yearly: true, style: 'ocean'
+    })
+    if (!created.ok) throw new Error('有效倒数日应创建成功')
+    expect(await api.countdowns.list()).toMatchObject({ ok: true, data: [{ title: '生日' }] })
+    expect(await api.countdowns.reorder({ orderedIds: [created.data.id] })).toEqual({
+      ok: true, data: undefined
+    })
+  })
+
   it('注册统一四象限查询、象限更新和跨类型标签接口', () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {
