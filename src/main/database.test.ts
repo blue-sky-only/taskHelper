@@ -121,10 +121,13 @@ describe('本机 SQLite 持久化', () => {
         'attachment_task_tags',
         'temporary_item_tags',
         'attachment_subtask_tags',
-        'countdowns'
+        'countdowns',
+        'focus_settings',
+        'focus_active',
+        'focus_sessions'
       ])
     )
-    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
     for (const table of ['temporary_items', 'attachment_tasks', 'attachment_subtasks']) {
       expect(
         (upgraded.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(

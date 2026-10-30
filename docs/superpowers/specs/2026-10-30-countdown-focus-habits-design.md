@@ -1,6 +1,6 @@
 # 倒数日、专注计时与习惯打卡设计
 
-**状态：** 需求与界面基线；P11 倒数日已交付，P12 专注与 P13 习惯待实现
+**状态：** P11 倒数日与 P12 专注已交付并通过 macOS 页面验收；P13 习惯待实现
 **目标平台：** macOS
 **数据范围：** 本机 SQLite；不引入账号、云同步或 Windows 验收
 
@@ -65,7 +65,9 @@ countdowns: {
 
 focus: {
   getState(): FocusState;
-  start(input: { target?: FocusTarget | null }): FocusState;
+  getTargets(): FocusTarget[];
+  start(input: { target?: { type: TaskTargetType; id: string } | null }): FocusState;
+  startBreak(): FocusState;
   pause(): FocusState;
   resume(): FocusState;
   finish(): FocusSession | null;
@@ -87,7 +89,7 @@ habits: {
 }
 ```
 
-SQLite 建议新增 `countdowns`、`focus_settings`、`focus_sessions`、`habits`、`habit_check_ins` 表。活跃计时状态存入单例记录，专注会话保存目标类型/ID与目标名称快照。习惯打卡 `(habit_id, date)` 唯一约束；归档只设置状态，不级联删除。接口实现前应复核现有 `TaskHelperApi` 命名和 `ApiResult<T>` 约定，必要时把 state transition 拆成 IPC 原子操作。
+SQLite 新增 `countdowns`、`focus_settings`、`focus_active`、`focus_sessions` 表；后续新增 `habits`、`habit_check_ins`。活跃计时状态存入单例记录，专注会话保存目标类型/ID与目标名称快照。习惯打卡 `(habit_id, date)` 唯一约束；归档只设置状态，不级联删除。接口实现前应复核现有 `TaskHelperApi` 命名和 `ApiResult<T>` 约定，必要时把状态转换拆成 IPC 原子操作。
 
 ## 实施阶段与验收
 

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { createArchiveService } from '../archives'
 import { createCalendarService } from '../calendar'
 import { createCountdownService } from '../countdowns'
+import { createFocusService } from '../focus'
 import { createQuadrantService } from '../quadrants'
 import { createAttachmentWorkflow } from '../attachment-workflow'
 import { createAttachmentStorageService } from '../attachment-storage'
@@ -39,6 +40,7 @@ export function registerTaskHelperIpcHandlers(
   registerGroupIpcHandlers(ipcMain, createGroupService(database))
   const items = createTemporaryItemService(database)
   const countdowns = createCountdownService(database)
+  const focus = createFocusService(database)
   const calendar = createCalendarService(database)
   const quadrants = createQuadrantService(database)
   const archives = createArchiveService(database)
@@ -73,6 +75,16 @@ export function registerTaskHelperIpcHandlers(
   ipcMain.handle('countdowns:update', (_event, input) => countdowns.update(input))
   ipcMain.handle('countdowns:delete', (_event, input) => countdowns.delete(input))
   ipcMain.handle('countdowns:reorder', (_event, input) => countdowns.reorder(input))
+  ipcMain.handle('focus:get-state', () => focus.getState())
+  ipcMain.handle('focus:get-targets', () => focus.getTargets())
+  ipcMain.handle('focus:start', (_event, input) => focus.start(input ?? {}))
+  ipcMain.handle('focus:start-break', () => focus.startBreak())
+  ipcMain.handle('focus:pause', () => focus.pause())
+  ipcMain.handle('focus:resume', () => focus.resume())
+  ipcMain.handle('focus:finish', () => focus.finish())
+  ipcMain.handle('focus:set-durations', (_event, input) => focus.setDurations(input ?? {}))
+  ipcMain.handle('focus:list-sessions', (_event, input) => focus.listSessions(input ?? {}))
+  ipcMain.handle('focus:get-stats', (_event, input) => focus.getStats(input ?? {}))
   ipcMain.handle('calendar:list', (_event, input) =>
     calendar.list((input ?? {}) as { startAt: string; endAt: string })
   )

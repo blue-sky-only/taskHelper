@@ -45,6 +45,28 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     })
   })
 
+  it('通过类型化 preload 与统一 IPC 读取和设置专注状态', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
+    } as unknown as Pick<IpcMain, 'handle'>
+    registerTaskHelperIpcHandlers(ipcMain, database)
+    const api = createTaskHelperApi(async (channel, ...args) => {
+      const handler = handlers.get(channel)
+      if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
+      return handler({}, ...args)
+    })
+
+    expect(await api.focus.getState()).toMatchObject({
+      ok: true, data: { settings: { focusMinutes: 25, breakMinutes: 5 }, active: null }
+    })
+    expect(await api.focus.setDurations({ focusMinutes: 30, breakMinutes: 10 })).toEqual({
+      ok: true, data: { focusMinutes: 30, breakMinutes: 10 }
+    })
+  })
+
   it('注册统一四象限查询、象限更新和跨类型标签接口', () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {

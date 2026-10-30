@@ -4,7 +4,7 @@
 
 当前 macOS MVP 功能、页面与提醒验收已完成；用户决定不再要求开机启动，Windows 暂不作为当前目标。分组、临时事项、附件任务的持久排序以及全局日历七种视图已完成自动化验证；Electron 页面已验收视图导航和任务呈现。
 
-倒数日、专注计时和习惯打卡的产品需求、接口草案与视觉规范已建立。P11 倒数日现已实现 SQLite v7、本机日期计算、CRUD、五种卡片配色和拖放/键盘排序；全量 144 项测试、类型检查、lint、构建及 macOS Electron 隔离数据页面均已验证。P12 专注与 P13 习惯仍按待办顺序开发。规则与验收见 [`docs/superpowers/specs/2026-10-30-countdown-focus-habits-design.md`](docs/superpowers/specs/2026-10-30-countdown-focus-habits-design.md)。
+倒数日、专注计时和习惯打卡的产品需求、接口草案与视觉规范已建立。P11 倒数日已实现并通过 macOS 隔离页面验收。P12 专注已完成 SQLite v8、主进程持久计时、状态恢复、任务快照、统计和页面自动化测试，并通过 macOS Electron 页面开始、暂停、继续、结束及短时会话验证。下一项为 P13 习惯。规则与验收见 [`docs/superpowers/specs/2026-10-30-countdown-focus-habits-design.md`](docs/superpowers/specs/2026-10-30-countdown-focus-habits-design.md)。
 
 附件任务完成后需单独确认归档。工作台列表现已显示归档入口；全部子任务完成时可归档，仍有未完成子任务时显示数量并禁用入口。详情页原有归档入口保留。
 

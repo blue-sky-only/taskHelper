@@ -89,6 +89,51 @@ export interface Countdown extends Required<CountdownInput> {
 }
 
 export type TaskTargetType = 'temporaryItem' | 'attachmentTask' | 'subtask'
+export interface FocusTaskTarget {
+  type: TaskTargetType
+  id: string
+  title: string
+  groupName: string
+  parentTaskTitle?: string
+}
+
+export interface FocusSettings {
+  focusMinutes: number
+  breakMinutes: number
+}
+
+export interface FocusActive {
+  id: string
+  phase: 'focus' | 'break'
+  status: 'running' | 'paused'
+  startedAt: string
+  durationMs: number
+  elapsedMs: number
+  remainingMs: number
+  target: FocusTaskTarget | null
+}
+
+export interface FocusSnapshot {
+  settings: FocusSettings
+  active: FocusActive | null
+}
+
+export interface FocusSession {
+  id: string
+  startedAt: string
+  endedAt: string
+  durationSeconds: number
+  completed: boolean
+  target: FocusTaskTarget | null
+}
+
+export interface FocusStats {
+  todayPomodoros: number
+  todayMinutes: number
+  totalPomodoros: number
+  totalMinutes: number
+}
+
 export type Quadrant =
   'urgentImportant' | 'importantNotUrgent' | 'notImportantUrgent' | 'notImportantNotUrgent'
 
@@ -157,6 +202,18 @@ export interface TaskHelperApi {
     update(input: CountdownInput & { id: string }): Promise<ApiResult<Countdown>>
     delete(input: { id: string }): Promise<ApiResult<void>>
     reorder(input: { orderedIds: string[] }): Promise<ApiResult<void>>
+  }
+  focus: {
+    getState(): Promise<ApiResult<FocusSnapshot>>
+    getTargets(): Promise<ApiResult<FocusTaskTarget[]>>
+    start(input: { target?: { type: TaskTargetType; id: string } | null }): Promise<ApiResult<FocusSnapshot>>
+    startBreak(): Promise<ApiResult<FocusSnapshot>>
+    pause(): Promise<ApiResult<FocusSnapshot>>
+    resume(): Promise<ApiResult<FocusSnapshot>>
+    finish(): Promise<ApiResult<{ state: FocusSnapshot; session: FocusSession | null }>>
+    setDurations(input: FocusSettings): Promise<ApiResult<FocusSettings>>
+    listSessions(input: { startDate?: string; endDate?: string }): Promise<ApiResult<FocusSession[]>>
+    getStats(input: { asOfDate: string }): Promise<ApiResult<FocusStats>>
   }
   quadrants: {
     list(input?: {
@@ -313,6 +370,18 @@ export function createTaskHelperApi(
       update: (input) => invoke('countdowns:update', input) as Promise<ApiResult<Countdown>>,
       delete: (input) => invoke('countdowns:delete', input) as Promise<ApiResult<void>>,
       reorder: (input) => invoke('countdowns:reorder', input) as Promise<ApiResult<void>>
+    },
+    focus: {
+      getState: () => invoke('focus:get-state') as Promise<ApiResult<FocusSnapshot>>,
+      getTargets: () => invoke('focus:get-targets') as Promise<ApiResult<FocusTaskTarget[]>>,
+      start: (input) => invoke('focus:start', input) as Promise<ApiResult<FocusSnapshot>>,
+      startBreak: () => invoke('focus:start-break') as Promise<ApiResult<FocusSnapshot>>,
+      pause: () => invoke('focus:pause') as Promise<ApiResult<FocusSnapshot>>,
+      resume: () => invoke('focus:resume') as Promise<ApiResult<FocusSnapshot>>,
+      finish: () => invoke('focus:finish') as Promise<ApiResult<{ state: FocusSnapshot; session: FocusSession | null }>>,
+      setDurations: (input) => invoke('focus:set-durations', input) as Promise<ApiResult<FocusSettings>>,
+      listSessions: (input) => invoke('focus:list-sessions', input) as Promise<ApiResult<FocusSession[]>>,
+      getStats: (input) => invoke('focus:get-stats', input) as Promise<ApiResult<FocusStats>>
     },
     quadrants: {
       list: (input) => invoke('quadrants:list', input) as Promise<ApiResult<QuadrantEntry[]>>,

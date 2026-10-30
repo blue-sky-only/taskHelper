@@ -2,6 +2,25 @@ import { describe, expect, it, vi } from 'vitest'
 import { createTaskHelperApi } from './api'
 
 describe('preload 提醒事件接口', () => {
+  it('通过类型化 API 管理专注状态、会话和统计', async () => {
+    const invoke = vi.fn(async () => ({ ok: true as const, data: null }))
+    const api = createTaskHelperApi(invoke)
+    await api.focus.getState()
+    await api.focus.getTargets()
+    await api.focus.start({ target: { type: 'temporaryItem', id: 'item-1' } })
+    await api.focus.pause()
+    await api.focus.resume()
+    await api.focus.finish()
+    await api.focus.setDurations({ focusMinutes: 30, breakMinutes: 8 })
+    await api.focus.listSessions({ startDate: '2026-10-01', endDate: '2026-10-31' })
+    await api.focus.getStats({ asOfDate: '2026-10-30' })
+
+    expect(invoke.mock.calls.map(([channel]) => channel)).toEqual([
+      'focus:get-state', 'focus:get-targets', 'focus:start', 'focus:pause', 'focus:resume',
+      'focus:finish', 'focus:set-durations', 'focus:list-sessions', 'focus:get-stats'
+    ])
+  })
+
   it('通过类型化 API 管理倒数日并持久化顺序', async () => {
     const invoke = vi.fn(async () => ({ ok: true as const, data: [] }))
     const api = createTaskHelperApi(invoke)

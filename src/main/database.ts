@@ -259,5 +259,55 @@ export function createAppDatabase(filename: string): Database.Database {
     })()
   }
 
+  const focusMigration = database
+    .prepare('SELECT version FROM schema_migrations WHERE version = 8')
+    .get()
+  if (!focusMigration) {
+    database.transaction(() => {
+      database.exec(`
+        CREATE TABLE focus_settings (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          focus_minutes INTEGER NOT NULL DEFAULT 25 CHECK (focus_minutes BETWEEN 1 AND 180),
+          break_minutes INTEGER NOT NULL DEFAULT 5 CHECK (break_minutes BETWEEN 1 AND 60)
+        );
+        INSERT INTO focus_settings (id, focus_minutes, break_minutes) VALUES (1, 25, 5);
+
+        CREATE TABLE focus_active (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          session_id TEXT NOT NULL UNIQUE,
+          phase TEXT NOT NULL CHECK (phase IN ('focus', 'break')),
+          status TEXT NOT NULL CHECK (status IN ('running', 'paused')),
+          duration_ms INTEGER NOT NULL CHECK (duration_ms > 0),
+          elapsed_ms INTEGER NOT NULL DEFAULT 0 CHECK (elapsed_ms >= 0),
+          started_at TEXT NOT NULL,
+          resumed_at TEXT,
+          deadline_at TEXT,
+          target_type TEXT CHECK (target_type IS NULL OR target_type IN ('temporaryItem', 'attachmentTask', 'subtask')),
+          target_id TEXT,
+          target_title TEXT,
+          target_group_name TEXT,
+          parent_task_title TEXT
+        );
+
+        CREATE TABLE focus_sessions (
+          id TEXT PRIMARY KEY,
+          started_at TEXT NOT NULL,
+          ended_at TEXT NOT NULL,
+          duration_seconds INTEGER NOT NULL CHECK (duration_seconds >= 60),
+          completed INTEGER NOT NULL CHECK (completed IN (0, 1)),
+          target_type TEXT CHECK (target_type IS NULL OR target_type IN ('temporaryItem', 'attachmentTask', 'subtask')),
+          target_id TEXT,
+          target_title TEXT,
+          target_group_name TEXT,
+          parent_task_title TEXT
+        );
+        CREATE INDEX focus_sessions_started_idx ON focus_sessions(started_at DESC);
+      `)
+      database
+        .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (8, ?)')
+        .run(new Date().toISOString())
+    })()
+  }
+
   return database
 }

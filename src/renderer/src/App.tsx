@@ -18,8 +18,9 @@ import type {
   TemporaryItem
 } from '../../shared/api'
 import { getCountdownDateState } from '../../shared/countdown-date'
+import FocusPage from './FocusPage'
 
-type View = 'list' | 'calendar' | 'quadrants' | 'countdowns' | 'archive' | 'notifications' | 'tags' | 'settings'
+type View = 'list' | 'calendar' | 'quadrants' | 'countdowns' | 'focus' | 'habits' | 'archive' | 'notifications' | 'tags' | 'settings'
 type ArchiveKind = 'temporary' | 'attachment'
 type CalendarMode = 'day' | 'week' | 'month' | 'year' | 'agenda' | 'multi-day' | 'multi-week'
 
@@ -1605,6 +1606,26 @@ function App(): React.JSX.Element {
             <span className="nav-glyph">◷</span>倒数日
           </button>
           <button
+            className={`nav-row ${view === 'focus' ? 'selected' : ''}`}
+            aria-label="专注"
+            onClick={() => {
+              setView('focus')
+              setError('')
+            }}
+          >
+            <span className="nav-glyph">◉</span>专注
+          </button>
+          <button
+            className={`nav-row ${view === 'habits' ? 'selected' : ''}`}
+            aria-label="习惯"
+            onClick={() => {
+              setView('habits')
+              setError('')
+            }}
+          >
+            <span className="nav-glyph">✓</span>习惯
+          </button>
+          <button
             className={`nav-row ${view === 'archive' ? 'selected' : ''}`}
             onClick={() => {
               setView('archive')
@@ -1748,6 +1769,7 @@ function App(): React.JSX.Element {
             )}
           </section>
         )}
+        {!loading && view === 'focus' && <FocusPage api={api} />}
         {!loading && view === 'quadrants' && (
           <section className="global-page quadrants-page">
             <header className="page-header quadrants-header">

@@ -8,6 +8,10 @@ import type {
   AttachmentTask,
   Countdown,
   Group,
+  FocusSession,
+  FocusSnapshot,
+  FocusStats,
+  FocusTaskTarget,
   TaskHelperApi,
   Tag,
   TemporaryItem,
@@ -209,6 +213,34 @@ function makeApi(overrides: Record<string, unknown> = {}): {
 afterEach(cleanup)
 
 describe('TaskHelper 主界面', () => {
+  it('侧边栏可打开专注页面', async () => {
+    const { api } = makeApi()
+    const focusState: FocusSnapshot = { settings: { focusMinutes: 25, breakMinutes: 5 }, active: null }
+    const target: FocusTaskTarget = { type: 'temporaryItem', id: 'focus-item', title: '专注事项', groupName: '工作' }
+    const session: FocusSession = {
+      id: 'session', startedAt: new Date().toISOString(), endedAt: new Date().toISOString(),
+      durationSeconds: 1500, completed: true, target
+    }
+    const stats: FocusStats = { todayPomodoros: 0, todayMinutes: 0, totalPomodoros: 0, totalMinutes: 0 }
+    api.focus = {
+      getState: vi.fn(async () => ({ ok: true as const, data: focusState })),
+      getTargets: vi.fn(async () => ({ ok: true as const, data: [target] })),
+      start: vi.fn(async () => ({ ok: true as const, data: focusState })),
+      startBreak: vi.fn(async () => ({ ok: true as const, data: focusState })),
+      pause: vi.fn(async () => ({ ok: true as const, data: focusState })),
+      resume: vi.fn(async () => ({ ok: true as const, data: focusState })),
+      finish: vi.fn(async () => ({ ok: true as const, data: { state: focusState, session } })),
+      setDurations: vi.fn(async () => ({ ok: true as const, data: focusState.settings })),
+      listSessions: vi.fn(async () => ({ ok: true as const, data: [session] })),
+      getStats: vi.fn(async () => ({ ok: true as const, data: stats }))
+    }
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '专注' }))
+    expect(await screen.findByRole('heading', { name: '专注' })).toBeTruthy()
+    expect(api.focus.getState).toHaveBeenCalled()
+  })
+
   it('打开倒数日页面并创建一个事件卡片', async () => {
     const user = userEvent.setup()
     const { api } = makeApi()
