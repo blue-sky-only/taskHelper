@@ -16,7 +16,7 @@ import type {
   TemporaryItem
 } from '../../shared/api'
 
-type View = 'list' | 'calendar' | 'quadrants' | 'archive' | 'notifications' | 'settings'
+type View = 'list' | 'calendar' | 'quadrants' | 'archive' | 'notifications' | 'tags' | 'settings'
 type ArchiveKind = 'temporary' | 'attachment'
 type CalendarMode = 'day' | 'week' | 'month' | 'year' | 'agenda' | 'multi-day' | 'multi-week'
 
@@ -1553,6 +1553,16 @@ function App(): React.JSX.Element {
             <span className="nav-glyph">◉</span>通知
           </button>
           <button
+            className={`nav-row ${view === 'tags' ? 'selected' : ''}`}
+            aria-label="标签"
+            onClick={() => {
+              setView('tags')
+              setError('')
+            }}
+          >
+            <span className="nav-glyph">◇</span>标签
+          </button>
+          <button
             className={`nav-row ${view === 'settings' ? 'selected' : ''}`}
             onClick={() => {
               setView('settings')
@@ -2704,6 +2714,146 @@ function App(): React.JSX.Element {
                 ))}
               </ul>
             )}
+          </section>
+        )}
+        {!loading && view === 'tags' && (
+          <section className="global-page tag-library-page">
+            <header className="page-header">
+              <div>
+                <div className="eyebrow">全局分类</div>
+                <h1>标签</h1>
+              </div>
+            </header>
+            <p className="tag-library-description">
+              创建后可在临时事项、附件任务和子任务中选择；附件任务原有的标签管理方式仍可继续使用。
+            </p>
+            <form
+              className="tag-create-row tag-library-create"
+              aria-label="创建标签"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void createTag()
+              }}
+            >
+              <input
+                aria-label="新标签名称"
+                maxLength={40}
+                placeholder="输入标签名称"
+                required
+                value={newTagName}
+                onChange={(event) => setNewTagName(event.target.value)}
+              />
+              <select
+                aria-label="新标签颜色"
+                value={newTagColor}
+                onChange={(event) => setNewTagColor(event.target.value)}
+              >
+                {tagColorOptions.map((option) => (
+                  <option key={option.color} value={option.color}>
+                    {option.name}
+                  </option>
+                ))}
+              </select>
+              <button type="submit" className="primary-button">
+                创建标签
+              </button>
+            </form>
+            <section className="tag-library-list" aria-label="已有标签">
+              <h2>
+                已有标签 <span>{availableTags.length} 个</span>
+              </h2>
+              {availableTags.length === 0 ? (
+                <div className="empty-list">
+                  <span className="empty-rule" />
+                  <p>还没有标签。创建后即可在临时事项和附件任务中使用。</p>
+                </div>
+              ) : (
+                availableTags.map((tag) => (
+                  <div className="tag-library-row" key={tag.id}>
+                    {editingTag?.id === tag.id ? (
+                      <>
+                        <input
+                          aria-label={`标签名称 ${tag.name}`}
+                          maxLength={40}
+                          value={editingTagName}
+                          onChange={(event) => setEditingTagName(event.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="quiet-button"
+                          onClick={() => void saveTagName()}
+                        >
+                          保存名称
+                        </button>
+                        <button
+                          type="button"
+                          className="quiet-button"
+                          onClick={() => setEditingTag(null)}
+                        >
+                          取消
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span
+                          className="task-tag-chip"
+                          style={{ '--tag-color': tag.color } as React.CSSProperties}
+                        >
+                          {tag.name}
+                        </span>
+                        <div className="tag-library-actions">
+                          <button
+                            type="button"
+                            className="quiet-button"
+                            aria-label={`改名标签：${tag.name}`}
+                            onClick={() => {
+                              setEditingTag(tag)
+                              setEditingTagName(tag.name)
+                            }}
+                          >
+                            改名
+                          </button>
+                          <button
+                            type="button"
+                            className="quiet-button danger-text"
+                            aria-label={`删除标签：${tag.name}`}
+                            onClick={() => setTagToDelete(tag)}
+                          >
+                            删除
+                          </button>
+                        </div>
+                      </>
+                    )}
+                    {tagToDelete?.id === tag.id && (
+                      <div
+                        className="tag-delete-confirm"
+                        role="alertdialog"
+                        aria-label={`确认删除标签 ${tagToDelete.name}`}
+                      >
+                        <p>
+                          删除“{tagToDelete.name}
+                          ”会从使用它的任务中解除关联，不会删除任务、子任务或资料。
+                        </p>
+                        <button
+                          type="button"
+                          className="quiet-button danger-text"
+                          onClick={() => void confirmDeleteTag()}
+                        >
+                          确认删除标签
+                        </button>
+                        <button
+                          type="button"
+                          className="quiet-button"
+                          onClick={() => setTagToDelete(null)}
+                        >
+                          取消
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </section>
           </section>
         )}
         {!loading && view === 'settings' && (

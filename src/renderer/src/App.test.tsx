@@ -190,6 +190,53 @@ function makeApi(overrides: Record<string, unknown> = {}): {
 afterEach(cleanup)
 
 describe('TaskHelper 主界面', () => {
+  it('侧边栏标签页创建的标签可供临时事项选择', async () => {
+    const user = userEvent.setup()
+    const { api, tag } = makeApi()
+    api.tags.create = vi.fn(async ({ name, color }: { name: string; color: string }) => ({
+      ok: true as const,
+      data: { ...tag, name, color }
+    }))
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: '标签' }))
+    expect(await screen.findByRole('heading', { name: '标签' })).toBeTruthy()
+    await user.type(screen.getByLabelText('新标签名称'), '临时分类')
+    await user.click(screen.getByRole('button', { name: '创建标签' }))
+    expect(await screen.findByText('临时分类')).toBeTruthy()
+    expect(api.tags.create).toHaveBeenCalledWith({ name: '临时分类', color: '#368A82' })
+
+    await user.click(screen.getByRole('button', { name: '工作' }))
+    await user.click(await screen.findByRole('button', { name: '＋ 添加事项' }))
+    const dialog = await screen.findByRole('dialog', { name: '添加事项' })
+    expect(within(dialog).getByLabelText('使用标签：临时分类')).toBeTruthy()
+  })
+
+  it('侧边栏标签页可改名并在确认后删除标签', async () => {
+    const user = userEvent.setup()
+    const { api, tag } = makeApi()
+    api.tags.list = vi.fn(async () => ({ ok: true as const, data: [tag] }))
+    api.tags.rename = vi.fn(async ({ id, name }: { id: string; name: string }) => ({
+      ok: true as const,
+      data: { ...tag, id, name }
+    }))
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: '标签' }))
+    await user.click(await screen.findByRole('button', { name: '改名标签：客户' }))
+    await user.clear(screen.getByLabelText('标签名称 客户'))
+    await user.type(screen.getByLabelText('标签名称 客户'), '重点')
+    await user.click(screen.getByRole('button', { name: '保存名称' }))
+    expect(await screen.findByText('重点')).toBeTruthy()
+    expect(api.tags.rename).toHaveBeenCalledWith({ id: tag.id, name: '重点' })
+
+    await user.click(screen.getByRole('button', { name: '删除标签：重点' }))
+    const confirmation = screen.getByRole('alertdialog', { name: '确认删除标签 重点' })
+    await user.click(within(confirmation).getByRole('button', { name: '确认删除标签' }))
+    await waitFor(() => expect(api.tags.delete).toHaveBeenCalledWith({ id: tag.id }))
+    expect(screen.queryByText('重点')).toBeNull()
+  })
+
   it('四象限看板显示跨分组任务并通过右键菜单切换象限', async () => {
     const user = userEvent.setup()
     const { api, group, tag } = makeApi()
