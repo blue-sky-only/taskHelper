@@ -19,6 +19,9 @@
 | P8     | 完整产品交付      | 已完成（当前 macOS 范围） | 当前 macOS 需求、页面和提醒验收已完成；Windows 按用户决定搁置，开机启动不属于当前验收范围。                                                                                                                                                                                                                                                                                                                                           |
 | P9     | 手动排序          | 已完成（macOS 首阶段）    | 分组、临时事项和附件任务分别支持拖拽及键盘调整；SQLite 持久化，服务测试验证关闭/重开后顺序保留，Electron 页面验证键盘调整。实施记录见 [`docs/superpowers/plans/2026-10-28-manual-ordering.md`](docs/superpowers/plans/2026-10-28-manual-ordering.md)。                                                                                                                                                                                |
 | P10    | 全局日历          | 已完成                    | 汇总所有分组临时事项与附件任务；日、周、月、年、日程、多日（5 天）、多周（2 周）七种视图及导航已通过自动化和 Electron 页面验证，已完成任务（包括已归档附件任务）置灰。首阶段与扩展实施记录见 [`docs/superpowers/plans/2026-10-28-month-calendar.md`](docs/superpowers/plans/2026-10-28-month-calendar.md) 和 [`docs/superpowers/plans/2026-10-28-calendar-full-views.md`](docs/superpowers/plans/2026-10-28-calendar-full-views.md)。 |
+| P11    | 倒数日            | 待做                      | 一次性/每年重复日期、剩余/经过天数、五种内置卡片配色、事件管理和本机排序；规则见 [`docs/superpowers/specs/2026-10-30-countdown-focus-habits-design.md`](docs/superpowers/specs/2026-10-30-countdown-focus-habits-design.md)。 |
+| P12    | 番茄专注          | 待做                      | 可链接三类任务的持久计时、重启恢复、番茄时长设置、统计与历史；自然结束与提前结束分开计数。 |
+| P13    | 习惯打卡          | 待做                      | 每天/指定星期计划、七日打卡、历史补打、连续次数、统计及归档恢复；遵守本地日期规则。 |
 
 ## 类型化 API 契约
 
@@ -34,6 +37,7 @@
 - `tags.list()`、`create({ name, color })`、`rename({ id, name })`、`delete({ id })`、`listForTask({ taskId })`。
 - `settings.get()`、`setLaunchAtLogin({ enabled })`、`setLastSelectedGroup({ groupId })`、`setTheme({ theme: 'system' | 'light' | 'dark' })`。
 - `calendar.list({ startAt, endAt })` 查询本机时区可见月历网格范围，包含已归档附件任务。
+- 新模块 API 草案为 `countdowns.{list,create,update,delete,reorder}`、`focus.{getState,start,pause,resume,finish,setDurations,listSessions,getStats}`、`habits.{list,create,update,archive,restore,delete,listCheckIns,toggleCheckIn,getStats}`；字段定义见 [`docs/superpowers/specs/2026-10-30-countdown-focus-habits-design.md`](docs/superpowers/specs/2026-10-30-countdown-focus-habits-design.md)。接口落地时复核 `TaskHelperApi`、`ApiResult<T>` 和 IPC 命名惯例。
 
 时间字段统一传输 ISO 8601 字符串；数据库与文件系统只由主进程访问。renderer 不直接调用 Node.js；拖放文件由 preload 解析本机路径，剪贴板文件由主进程读取并经类型化 API 传递。临时清单的文件拖放/粘贴只启动附件任务创建流程，不把资料挂到临时事项。数据库迁移按版本顺序执行，并保留旧数据。
 
