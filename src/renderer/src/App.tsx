@@ -20,6 +20,7 @@ import type {
 import { getCountdownDateState } from '../../shared/countdown-date'
 import FocusPage from './FocusPage'
 import HabitsPage from './HabitsPage'
+import WorkspaceScrollbar from './WorkspaceScrollbar'
 
 type View = 'list' | 'calendar' | 'quadrants' | 'countdowns' | 'focus' | 'habits' | 'archive' | 'notifications' | 'tags' | 'settings'
 type ArchiveKind = 'temporary' | 'attachment'
@@ -208,6 +209,7 @@ function moveBy<T>(values: T[], index: number, offset: -1 | 1): T[] {
 
 function App(): React.JSX.Element {
   const api = window.taskHelper
+  const workspaceRef = useRef<HTMLElement>(null)
   const [groups, setGroups] = useState<Group[]>([])
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null)
   const [items, setItems] = useState<TemporaryItem[]>([])
@@ -1667,7 +1669,13 @@ function App(): React.JSX.Element {
         <div className="sidebar-foot">仅保存在这台 Mac 上</div>
       </aside>
 
-      <main className="workspace">
+      <main
+        ref={workspaceRef}
+        id="workspace-content"
+        className="workspace"
+        aria-label="工作区"
+        tabIndex={0}
+      >
         {error && (
           <div className="notice-error" role="alert">
             <span>{error}</span>
@@ -2312,7 +2320,7 @@ function App(): React.JSX.Element {
                         }}
                       >
                         <button
-                          className={`check-button ${item.completedAt ? 'checked' : ''}`}
+                          className={`check-button ${item.completedAt ? 'checked' : ''} ${isOverdue(item.dueAt, item.completedAt) ? 'overdue-check-offset' : ''}`}
                           aria-label={item.completedAt ? `恢复${item.title}` : `完成${item.title}`}
                           onClick={() => void toggleItem(item)}
                         >
@@ -2430,7 +2438,7 @@ function App(): React.JSX.Element {
                         }}
                       >
                         <button
-                          className={`check-button ${task.completedAt ? 'checked' : ''}`}
+                          className={`check-button ${task.completedAt ? 'checked' : ''} ${isOverdue(task.dueAt, task.completedAt) ? 'overdue-check-offset' : ''}`}
                           aria-label={task.completedAt ? `恢复${task.title}` : `完成${task.title}`}
                           onClick={() => void toggleAttachmentTask(task)}
                         >
@@ -2604,7 +2612,7 @@ function App(): React.JSX.Element {
                       key={subtask.id}
                     >
                       <button
-                        className={`check-button ${subtask.completedAt ? 'checked' : ''}`}
+                        className={`check-button ${subtask.completedAt ? 'checked' : ''} ${isOverdue(subtask.dueAt, subtask.completedAt) ? 'overdue-check-offset' : ''}`}
                         aria-label={
                           subtask.completedAt ? `恢复${subtask.title}` : `完成${subtask.title}`
                         }
@@ -3068,6 +3076,7 @@ function App(): React.JSX.Element {
           </section>
         )}
       </main>
+      <WorkspaceScrollbar viewportRef={workspaceRef} />
 
       {dialog && (
         <div

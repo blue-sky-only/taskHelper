@@ -965,6 +965,43 @@ describe('TaskHelper 主界面', () => {
     ).not.toContain('is-overdue')
   })
 
+  it('窄窗口工作台可聚焦横向滚动，且逾期侧标与完成按钮留有间距', async () => {
+    const { api, item, attachmentTask } = makeApi()
+    const overdueAt = new Date(Date.now() - 60_000).toISOString()
+    api.temporaryItems.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [{ ...item, dueAt: overdueAt }]
+    }))
+    api.attachmentTasks.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [{ ...attachmentTask, dueAt: overdueAt }]
+    }))
+
+    render(<App />)
+
+    const workspace = await screen.findByRole('main', { name: '工作区' })
+    expect(workspace.tabIndex).toBe(0)
+    await screen.findByText(item.title)
+    Object.defineProperty(workspace, 'clientWidth', { configurable: true, value: 900 })
+    Object.defineProperty(workspace, 'scrollWidth', { configurable: true, value: 1200 })
+    fireEvent.scroll(workspace)
+    const horizontalScrollbar = await screen.findByRole('scrollbar', { name: '工作区横向滚动' })
+    expect(horizontalScrollbar.getAttribute('aria-valuemax')).toBe('300')
+    fireEvent.keyDown(horizontalScrollbar, { key: 'ArrowRight' })
+    expect(workspace.scrollLeft).toBeGreaterThan(0)
+    Object.defineProperty(horizontalScrollbar, 'clientWidth', { configurable: true, value: 300 })
+    horizontalScrollbar.getBoundingClientRect = () => new DOMRect(100, 0, 300, 18)
+    fireEvent.pointerDown(horizontalScrollbar, { clientX: 250, pointerId: 1 })
+    expect(workspace.scrollLeft).toBeGreaterThan(40)
+    const overdueItem = screen.getByRole('button', { name: `完成${item.title}` })
+    const overdueTask = screen.getByRole('button', { name: `完成${attachmentTask.title}` })
+    expect(overdueItem.className).toContain('overdue-check-offset')
+    expect(overdueTask.className).toContain('overdue-check-offset')
+    Object.defineProperty(workspace, 'scrollWidth', { configurable: true, value: 900 })
+    fireEvent.scroll(workspace)
+    await waitFor(() => expect(screen.queryByRole('scrollbar', { name: '工作区横向滚动' })).toBeNull())
+  })
+
   it('清单保持打开并越过截止时间时自动显示过期状态', async () => {
     const { api, item } = makeApi()
     const dueAt = new Date(Date.now() + 500).toISOString()

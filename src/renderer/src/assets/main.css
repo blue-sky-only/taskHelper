@@ -253,8 +253,63 @@ input:focus-visible {
 .workspace {
   position: relative;
   width: min(100%, 1060px);
+  min-width: 0;
   margin: 0 auto;
   padding: 50px clamp(24px, 4vw, 64px) 72px;
+  overflow-x: auto;
+  scrollbar-color: var(--muted) var(--canvas);
+  scrollbar-width: thin;
+}
+.workspace::-webkit-scrollbar {
+  height: 10px;
+}
+.workspace::-webkit-scrollbar-track {
+  border-radius: 999px;
+  background: var(--canvas);
+}
+.workspace::-webkit-scrollbar-thumb {
+  border: 2px solid var(--canvas);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+.workspace::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+.workspace-scrollbar {
+  position: fixed;
+  z-index: 30;
+  right: 0;
+  bottom: 0;
+  left: 232px;
+  display: flex;
+  align-items: center;
+  height: 18px;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  background: var(--canvas);
+  cursor: pointer;
+  touch-action: none;
+}
+.workspace-scrollbar:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.workspace-scrollbar-thumb {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 72%, transparent);
+  cursor: grab;
+}
+.workspace-scrollbar-thumb:active {
+  background: var(--accent);
+  cursor: grabbing;
+}
+.workspace:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--focus) 55%, transparent);
+  outline-offset: -3px;
 }
 .page-header {
   display: flex;
@@ -263,6 +318,9 @@ input:focus-visible {
   gap: 24px;
   padding-bottom: 28px;
   border-bottom: 1px solid var(--line);
+}
+.workspace:has(.workbench-grid) .page-header {
+  min-width: 900px;
 }
 .eyebrow {
   margin-bottom: 9px;
@@ -336,6 +394,7 @@ h1 {
 .workbench-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  min-width: 900px;
   align-items: start;
   gap: 34px;
   margin-top: 28px;
@@ -360,6 +419,9 @@ h1 {
   border-radius: 5px;
   background: color-mix(in srgb, var(--danger) 9%, var(--surface));
   box-shadow: inset 4px 0 var(--danger);
+}
+.overdue-check-offset {
+  margin-left: 10px;
 }
 .attachment-task-list {
   margin: 0;
@@ -1225,6 +1287,9 @@ h1 {
   .app-shell {
     grid-template-columns: 196px minmax(0, 1fr);
   }
+  .workspace-scrollbar {
+    left: 196px;
+  }
   .focus-page .page-header {
     align-items: flex-start;
     flex-direction: column;
@@ -1247,11 +1312,12 @@ h1 {
     padding: 38px 30px 56px;
   }
   .workbench-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    min-width: 900px;
+    gap: 24px;
   }
   .item-row {
-    grid-template-columns: 22px minmax(120px, 1fr) minmax(110px, auto);
+    grid-template-columns: 22px minmax(0, 1fr) minmax(110px, auto);
   }
   .item-actions {
     grid-column: 2 / -1;
