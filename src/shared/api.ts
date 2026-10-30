@@ -71,6 +71,24 @@ export interface Tag {
   updatedAt: string
 }
 
+export type TaskTargetType = 'temporaryItem' | 'attachmentTask' | 'subtask'
+export type Quadrant =
+  'urgentImportant' | 'importantNotUrgent' | 'notImportantUrgent' | 'notImportantNotUrgent'
+
+export interface QuadrantEntry {
+  id: string
+  groupId: string
+  groupName: string
+  title: string
+  targetType: TaskTargetType
+  dueAt: string
+  completedAt: string | null
+  quadrant: Quadrant
+  tags: Tag[]
+  parentTaskId?: string
+  parentTaskTitle?: string
+}
+
 export interface CalendarEntry {
   id: string
   groupId: string
@@ -116,6 +134,18 @@ export interface AppSettings {
 export type ThemePreference = 'system' | 'light' | 'dark'
 
 export interface TaskHelperApi {
+  quadrants: {
+    list(input?: {
+      groupId?: string
+      targetType?: TaskTargetType
+      tagId?: string
+    }): Promise<ApiResult<QuadrantEntry[]>>
+    set(input: {
+      targetType: TaskTargetType
+      targetId: string
+      quadrant: Quadrant | null
+    }): Promise<ApiResult<void>>
+  }
   groups: {
     list(): Promise<ApiResult<Group[]>>
     reorder(input: { orderedIds: string[] }): Promise<ApiResult<void>>
@@ -180,6 +210,15 @@ export interface TaskHelperApi {
     rename(input: { id: string; name: string }): Promise<ApiResult<Tag>>
     delete(input: { id: string }): Promise<ApiResult<void>>
     listForTask(input: { taskId: string }): Promise<ApiResult<Tag[]>>
+    listForTarget(input: {
+      targetType: TaskTargetType
+      targetId: string
+    }): Promise<ApiResult<Tag[]>>
+    setForTarget(input: {
+      targetType: TaskTargetType
+      targetId: string
+      tagIds: string[]
+    }): Promise<ApiResult<Tag[]>>
   }
   archives: {
     listTemporary(input?: { groupId?: string }): Promise<ApiResult<TemporaryItem[]>>
@@ -244,6 +283,10 @@ export function createTaskHelperApi(
   }
 
   return {
+    quadrants: {
+      list: (input) => invoke('quadrants:list', input) as Promise<ApiResult<QuadrantEntry[]>>,
+      set: (input) => invoke('quadrants:set', input) as Promise<ApiResult<void>>
+    },
     groups: {
       list: () => invoke('groups:list') as Promise<ApiResult<Group[]>>,
       reorder: (input) => invoke('groups:reorder', input) as Promise<ApiResult<void>>,
@@ -253,8 +296,7 @@ export function createTaskHelperApi(
     },
     temporaryItems: {
       list: (input) => invoke('temporary-items:list', input) as Promise<ApiResult<TemporaryItem[]>>,
-      reorder: (input) =>
-        invoke('temporary-items:reorder', input) as Promise<ApiResult<void>>,
+      reorder: (input) => invoke('temporary-items:reorder', input) as Promise<ApiResult<void>>,
       create: (input) =>
         invoke('temporary-items:create', input) as Promise<ApiResult<TemporaryItem>>,
       update: (input) =>
@@ -266,8 +308,7 @@ export function createTaskHelperApi(
     attachmentTasks: {
       list: (input) =>
         invoke('attachment-tasks:list', input) as Promise<ApiResult<AttachmentTask[]>>,
-      reorder: (input) =>
-        invoke('attachment-tasks:reorder', input) as Promise<ApiResult<void>>,
+      reorder: (input) => invoke('attachment-tasks:reorder', input) as Promise<ApiResult<void>>,
       get: (input) => invoke('attachment-tasks:get', input) as Promise<ApiResult<AttachmentTask>>,
       create: (input) =>
         invoke('attachment-tasks:create', input) as Promise<ApiResult<AttachmentTask>>,
@@ -311,7 +352,9 @@ export function createTaskHelperApi(
       create: (input) => invoke('tags:create', input) as Promise<ApiResult<Tag>>,
       rename: (input) => invoke('tags:rename', input) as Promise<ApiResult<Tag>>,
       delete: (input) => invoke('tags:delete', input) as Promise<ApiResult<void>>,
-      listForTask: (input) => invoke('tags:list-for-task', input) as Promise<ApiResult<Tag[]>>
+      listForTask: (input) => invoke('tags:list-for-task', input) as Promise<ApiResult<Tag[]>>,
+      listForTarget: (input) => invoke('tags:list-for-target', input) as Promise<ApiResult<Tag[]>>,
+      setForTarget: (input) => invoke('tags:set-for-target', input) as Promise<ApiResult<Tag[]>>
     },
     archives: {
       listTemporary: (input) =>

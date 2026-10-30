@@ -21,6 +21,82 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     temporaryDirectory = undefined
   })
 
+  it('注册统一四象限查询、象限更新和跨类型标签接口', () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
+    } as unknown as Pick<IpcMain, 'handle'>
+    registerTaskHelperIpcHandlers(ipcMain, database)
+
+    expect([...handlers.keys()]).toEqual(
+      expect.arrayContaining([
+        'quadrants:list',
+        'quadrants:set',
+        'tags:list-for-target',
+        'tags:set-for-target'
+      ])
+    )
+  })
+
+  it('四象限查询只返回已分类的未完成临时事项', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
+    } as unknown as Pick<IpcMain, 'handle'>
+    registerTaskHelperIpcHandlers(ipcMain, database)
+    const api = createTaskHelperApi(async (channel, ...args) => {
+      const handler = handlers.get(channel)
+      if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
+      return handler({}, ...args)
+    })
+    const group = await api.groups.create({ name: '象限查询' })
+    if (!group.ok) throw new Error('分组应创建成功')
+    const assigned = await api.temporaryItems.create({
+      groupId: group.data.id,
+      title: '已分类事项',
+      dueAt: '2026-11-01T10:00:00.000Z',
+      reminderAt: null
+    })
+    const unassigned = await api.temporaryItems.create({
+      groupId: group.data.id,
+      title: '未分类事项',
+      dueAt: '2026-11-02T10:00:00.000Z',
+      reminderAt: null
+    })
+    if (!assigned.ok || !unassigned.ok) throw new Error('事项应创建成功')
+    database
+      .prepare('UPDATE temporary_items SET quadrant = ? WHERE id = ?')
+      .run('urgentImportant', assigned.data.id)
+    database
+      .prepare('UPDATE temporary_items SET quadrant = ? WHERE id = ?')
+      .run('importantNotUrgent', unassigned.data.id)
+    await api.temporaryItems.setCompleted({ id: unassigned.data.id, completed: true })
+
+    const matrixApi = api as unknown as {
+      quadrants?: {
+        list(input: Record<string, unknown>): Promise<unknown>
+      }
+    }
+    expect(await matrixApi.quadrants?.list({})).toMatchObject({
+      ok: true,
+      data: [
+        {
+          id: assigned.data.id,
+          targetType: 'temporaryItem',
+          groupId: group.data.id,
+          groupName: '象限查询',
+          title: '已分类事项',
+          quadrant: 'urgentImportant',
+          completedAt: null
+        }
+      ]
+    })
+  })
+
   it('将 Finder 的 text/uri-list 剪贴板解析为本机文件路径与文件名', async () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {
@@ -28,23 +104,19 @@ describe('TaskHelper preload 与主进程业务接口', () => {
         handlers.set(channel, handler)
       }
     } as unknown as Pick<IpcMain, 'handle'>
-    registerTaskHelperIpcHandlers(
-      ipcMain,
-      database,
-      {
-        clipboard: {
-          read: async () => [
-            {
-              types: ['text/plain', 'text/uri-list'],
-              getType: async () =>
-                new Blob([
-                  '# Finder files\r\nfile:///tmp/Finder%20%E8%B5%84%E6%96%99.md\r\nhttps://example.com/not-a-file'
-                ])
-            }
-          ]
-        }
-      } as never
-    )
+    registerTaskHelperIpcHandlers(ipcMain, database, {
+      clipboard: {
+        read: async () => [
+          {
+            types: ['text/plain', 'text/uri-list'],
+            getType: async () =>
+              new Blob([
+                '# Finder files\r\nfile:///tmp/Finder%20%E8%B5%84%E6%96%99.md\r\nhttps://example.com/not-a-file'
+              ])
+          }
+        ]
+      }
+    } as never)
     const api = createTaskHelperApi(async (channel, ...args) => {
       const handler = handlers.get(channel)
       if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
@@ -157,18 +229,22 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     })
     if (!first.ok || !second.ok) throw new Error('测试事项应创建成功')
 
-    expect(await api.temporaryItems.reorder({
-      groupId: group.data.id,
-      orderedIds: [second.data.id, first.data.id]
-    })).toEqual({ ok: true, data: undefined })
+    expect(
+      await api.temporaryItems.reorder({
+        groupId: group.data.id,
+        orderedIds: [second.data.id, first.data.id]
+      })
+    ).toEqual({ ok: true, data: undefined })
     expect(await api.temporaryItems.list({ groupId: group.data.id })).toMatchObject({
       ok: true,
       data: [{ id: second.data.id }, { id: first.data.id }]
     })
-    expect(await api.calendar.list({
-      startAt: '2026-10-28T00:00:00.000Z',
-      endAt: '2026-11-01T00:00:00.000Z'
-    })).toMatchObject({
+    expect(
+      await api.calendar.list({
+        startAt: '2026-10-28T00:00:00.000Z',
+        endAt: '2026-11-01T00:00:00.000Z'
+      })
+    ).toMatchObject({
       ok: true,
       data: [
         { id: second.data.id, groupName: '排序与日历' },

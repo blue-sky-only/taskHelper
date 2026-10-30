@@ -67,7 +67,7 @@
 }
 body {
   margin: 0;
-  min-width: 680px;
+  min-width: 480px;
   min-height: 100vh;
   color: var(--ink);
   background: var(--canvas);
@@ -1277,7 +1277,159 @@ h1 {
   color: var(--muted);
   text-align: center;
 }
+.quadrants-page {
+  position: relative;
+}
+.quadrants-header {
+  align-items: end;
+  gap: 24px;
+}
+.quadrant-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 540px);
+  min-width: 0;
+  gap: 10px;
+}
+.quadrant-filters label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.quadrant-filters select {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+}
+.quadrant-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 20px 0 32px;
+}
+.quadrant-panel {
+  min-width: 0;
+  min-height: 250px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.quadrant-panel > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.quadrant-panel h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.quadrant-panel > header > span,
+.quadrant-empty {
+  color: var(--muted);
+  font-size: 12px;
+}
+.quadrant-urgentImportant h2 {
+  color: var(--danger);
+}
+.quadrant-importantNotUrgent h2 {
+  color: var(--warning);
+}
+.quadrant-notImportantUrgent h2 {
+  color: var(--focus);
+}
+.quadrant-notImportantNotUrgent h2 {
+  color: var(--accent);
+}
+.quadrant-empty {
+  padding: 14px 2px;
+}
+.quadrant-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.quadrant-card {
+  display: grid;
+  width: 100%;
+  gap: 5px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  background: var(--canvas);
+  text-align: left;
+  cursor: pointer;
+}
+.quadrant-card:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.quadrant-card-title {
+  font-weight: 650;
+}
+.quadrant-card-meta,
+.quadrant-card-parent {
+  color: var(--muted);
+  font-size: 11px;
+}
+.quadrant-card .task-tag-list {
+  margin-top: 2px;
+}
+.quadrant-context-menu {
+  position: fixed;
+  z-index: 30;
+  display: grid;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 10px 36px #0003;
+}
+.quadrant-context-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--ink);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.quadrant-context-menu button:hover,
+.quadrant-context-menu button:focus-visible {
+  background: var(--accent-soft);
+}
+.quadrant-context-menu .quadrant-clear {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 6px 6px;
+  color: var(--danger);
+}
 @media (max-width: 900px) {
+  .quadrant-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quadrants-header {
+    align-items: start;
+    flex-direction: column;
+  }
+  .quadrant-filters {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  }
   .calendar-day {
     min-height: 82px;
     padding: 4px;

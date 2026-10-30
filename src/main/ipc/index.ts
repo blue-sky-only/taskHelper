@@ -4,6 +4,7 @@ import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createArchiveService } from '../archives'
 import { createCalendarService } from '../calendar'
+import { createQuadrantService } from '../quadrants'
 import { createAttachmentWorkflow } from '../attachment-workflow'
 import { createAttachmentStorageService } from '../attachment-storage'
 import { createGroupService, type Result } from '../groups'
@@ -37,6 +38,7 @@ export function registerTaskHelperIpcHandlers(
   registerGroupIpcHandlers(ipcMain, createGroupService(database))
   const items = createTemporaryItemService(database)
   const calendar = createCalendarService(database)
+  const quadrants = createQuadrantService(database)
   const archives = createArchiveService(database)
   const reminders = createReminderService(database)
   const settings = createSettingsService(database)
@@ -66,6 +68,12 @@ export function registerTaskHelperIpcHandlers(
   )
   ipcMain.handle('calendar:list', (_event, input) =>
     calendar.list((input ?? {}) as { startAt: string; endAt: string })
+  )
+  ipcMain.handle('quadrants:list', (_event, input) =>
+    quadrants.list((input ?? {}) as Parameters<typeof quadrants.list>[0])
+  )
+  ipcMain.handle('quadrants:set', (_event, input) =>
+    quadrants.set((input ?? {}) as Parameters<typeof quadrants.set>[0])
   )
   ipcMain.handle('temporary-items:reorder', (_event, input) =>
     items.reorder((input ?? {}) as { groupId: string; orderedIds: string[] })
@@ -143,6 +151,12 @@ export function registerTaskHelperIpcHandlers(
   ipcMain.handle('tags:delete', (_event, input) => tags.delete((input ?? {}) as { id: string }))
   ipcMain.handle('tags:list-for-task', (_event, input) =>
     tags.listForTask((input ?? {}) as { taskId: string })
+  )
+  ipcMain.handle('tags:list-for-target', (_event, input) =>
+    tags.listForTarget((input ?? {}) as Parameters<typeof tags.listForTarget>[0])
+  )
+  ipcMain.handle('tags:set-for-target', (_event, input) =>
+    tags.setForTarget((input ?? {}) as Parameters<typeof tags.setForTarget>[0])
   )
   ipcMain.handle('subtasks:list', (_event, input) =>
     attachmentWorkflow.subtasks.list((input ?? {}) as { taskId: string })

@@ -10,6 +10,42 @@ export interface TagService {
   delete(input: { id: string }): Result<void>
   listForTask(input: { taskId: string }): Result<Tag[]>
   setForTask(input: { taskId: string; tagIds: string[] }): Result<Tag[]>
+  listForTarget(input: { targetType: TagTargetType; targetId: string }): Result<Tag[]>
+  setForTarget(input: {
+    targetType: TagTargetType
+    targetId: string
+    tagIds: string[]
+  }): Result<Tag[]>
+}
+
+export type TagTargetType = 'temporaryItem' | 'attachmentTask' | 'subtask'
+
+const tagTargets: Record<
+  TagTargetType,
+  { table: string; targetTable: string; targetColumn: string; label: string }
+> = {
+  temporaryItem: {
+    table: 'temporary_item_tags',
+    targetTable: 'temporary_items',
+    targetColumn: 'item_id',
+    label: '临时事项'
+  },
+  attachmentTask: {
+    table: 'attachment_task_tags',
+    targetTable: 'attachment_tasks',
+    targetColumn: 'task_id',
+    label: '附件任务'
+  },
+  subtask: {
+    table: 'attachment_subtask_tags',
+    targetTable: 'attachment_subtasks',
+    targetColumn: 'subtask_id',
+    label: '子任务'
+  }
+}
+
+function isTagTargetType(value: unknown): value is TagTargetType {
+  return typeof value === 'string' && Object.hasOwn(tagTargets, value)
 }
 
 type TagRow = {
@@ -37,16 +73,67 @@ function failure<T>(code: ErrorCode, message: string): Result<T> {
 const selectTag = 'SELECT id, name, color, created_at, updated_at FROM tags'
 
 export function createTagService(database: Database.Database): TagService {
-  function taskTags(taskId: string): Tag[] {
+  function targetTags(targetType: TagTargetType, targetId: string): Tag[] {
+    const target = tagTargets[targetType]
     return (
       database
         .prepare(
           `SELECT t.id, t.name, t.color, t.created_at, t.updated_at
-           FROM tags t JOIN attachment_task_tags r ON r.tag_id = t.id
-           WHERE r.task_id = ? ORDER BY t.name COLLATE NOCASE, t.id`
+           FROM tags t JOIN ${target.table} r ON r.tag_id = t.id
+           WHERE r.${target.targetColumn} = ? ORDER BY t.name COLLATE NOCASE, t.id`
         )
-        .all(taskId) as TagRow[]
+        .all(targetId) as TagRow[]
     ).map(toTag)
+  }
+
+  function validateTarget(
+    targetType: unknown,
+    targetId: unknown
+  ):
+    | { targetType: TagTargetType; targetId: string; target: (typeof tagTargets)[TagTargetType] }
+    | undefined {
+    if (!isTagTargetType(targetType) || typeof targetId !== 'string' || !targetId.trim())
+      return undefined
+    const target = tagTargets[targetType]
+    if (!database.prepare(`SELECT 1 FROM ${target.targetTable} WHERE id = ?`).get(targetId))
+      return undefined
+    return { targetType, targetId, target }
+  }
+
+  function setTargetTags(input: {
+    targetType: unknown
+    targetId: unknown
+    tagIds: unknown
+  }): Result<Tag[]> {
+    if (
+      !isTagTargetType(input?.targetType) ||
+      typeof input?.targetId !== 'string' ||
+      !input.targetId.trim() ||
+      !Array.isArray(input?.tagIds) ||
+      input.tagIds.some((id) => typeof id !== 'string' || !id.trim()) ||
+      new Set(input.tagIds).size !== input.tagIds.length
+    ) {
+      return failure('VALIDATION', '请选择有效的任务分类标签。')
+    }
+    const resolved = validateTarget(input.targetType, input.targetId)
+    if (!resolved) return failure('NOT_FOUND', '找不到这个任务。')
+    if (input.tagIds.length > 0) {
+      const placeholders = input.tagIds.map(() => '?').join(', ')
+      const count = database
+        .prepare(`SELECT COUNT(*) AS count FROM tags WHERE id IN (${placeholders})`)
+        .get(...input.tagIds) as { count: number }
+      if (count.count !== input.tagIds.length)
+        return failure('NOT_FOUND', '所选标签中包含已删除的标签。')
+    }
+    const { target, targetId, targetType } = resolved
+    database.transaction(() => {
+      database.prepare(`DELETE FROM ${target.table} WHERE ${target.targetColumn} = ?`).run(targetId)
+      const insert = database.prepare(
+        `INSERT INTO ${target.table} (${target.targetColumn}, tag_id) VALUES (?, ?)`
+      )
+      for (const tagId of input.tagIds as string[]) insert.run(targetId, tagId)
+    })()
+    return { ok: true, data: targetTags(targetType, targetId) }
   }
 
   return {
@@ -117,38 +204,40 @@ export function createTagService(database: Database.Database): TagService {
         return failure('VALIDATION', '请选择一个附件任务。')
       if (!database.prepare('SELECT 1 FROM attachment_tasks WHERE id = ?').get(input.taskId))
         return failure('NOT_FOUND', '找不到这个附件任务。')
-      return { ok: true, data: taskTags(input.taskId) }
+      return { ok: true, data: targetTags('attachmentTask', input.taskId) }
     },
 
     setForTask(input): Result<Tag[]> {
-      if (
-        typeof input?.taskId !== 'string' ||
-        !input.taskId.trim() ||
-        !Array.isArray(input.tagIds) ||
-        input.tagIds.some((id) => typeof id !== 'string' || !id.trim()) ||
-        new Set(input.tagIds).size !== input.tagIds.length
-      ) {
+      if (typeof input?.taskId !== 'string' || !input.taskId.trim())
         return failure('VALIDATION', '请选择有效的附件任务标签。')
-      }
       if (!database.prepare('SELECT 1 FROM attachment_tasks WHERE id = ?').get(input.taskId))
         return failure('NOT_FOUND', '找不到这个附件任务。')
-      if (input.tagIds.length > 0) {
-        const placeholders = input.tagIds.map(() => '?').join(', ')
-        const count = database
-          .prepare(`SELECT COUNT(*) AS count FROM tags WHERE id IN (${placeholders})`)
-          .get(...input.tagIds) as { count: number }
-        if (count.count !== input.tagIds.length)
-          return failure('NOT_FOUND', '所选标签中包含已删除的标签。')
-      }
-      const update = database.transaction(() => {
-        database.prepare('DELETE FROM attachment_task_tags WHERE task_id = ?').run(input.taskId)
-        const insert = database.prepare(
-          'INSERT INTO attachment_task_tags (task_id, tag_id) VALUES (?, ?)'
-        )
-        for (const tagId of input.tagIds) insert.run(input.taskId, tagId)
+      const result = setTargetTags({
+        targetType: 'attachmentTask',
+        targetId: input.taskId,
+        tagIds: input.tagIds
       })
-      update()
-      return { ok: true, data: taskTags(input.taskId) }
+      if (!result.ok && result.error.code === 'VALIDATION')
+        return failure('VALIDATION', '请选择有效的附件任务标签。')
+      if (!result.ok && result.error.code === 'NOT_FOUND')
+        return failure('NOT_FOUND', '找不到这个附件任务或标签。')
+      return result
+    },
+
+    listForTarget(input): Result<Tag[]> {
+      if (
+        !isTagTargetType(input?.targetType) ||
+        typeof input.targetId !== 'string' ||
+        !input.targetId.trim()
+      )
+        return failure('VALIDATION', '请选择有效的任务对象。')
+      if (!validateTarget(input.targetType, input.targetId))
+        return failure('NOT_FOUND', '找不到这个任务。')
+      return { ok: true, data: targetTags(input.targetType, input.targetId) }
+    },
+
+    setForTarget(input): Result<Tag[]> {
+      return setTargetTags(input)
     }
   }
 }

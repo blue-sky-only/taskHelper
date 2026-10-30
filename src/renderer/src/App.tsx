@@ -7,13 +7,16 @@ import type {
   AttachmentTask,
   CalendarEntry,
   Group,
+  Quadrant,
+  QuadrantEntry,
   ReminderNotification,
   Tag,
+  TaskTargetType,
   ThemePreference,
   TemporaryItem
 } from '../../shared/api'
 
-type View = 'list' | 'calendar' | 'archive' | 'notifications' | 'settings'
+type View = 'list' | 'calendar' | 'quadrants' | 'archive' | 'notifications' | 'settings'
 type ArchiveKind = 'temporary' | 'attachment'
 type CalendarMode = 'day' | 'week' | 'month' | 'year' | 'agenda' | 'multi-day' | 'multi-week'
 
@@ -25,6 +28,12 @@ const calendarModes: { value: CalendarMode; label: string }[] = [
   { value: 'agenda', label: '日程' },
   { value: 'multi-day', label: '多日（5天）' },
   { value: 'multi-week', label: '多周（2周）' }
+]
+const quadrants: Array<{ value: Quadrant; label: string; shortLabel: string }> = [
+  { value: 'urgentImportant', label: '重要且紧急', shortLabel: '重要且紧急' },
+  { value: 'importantNotUrgent', label: '重要不紧急', shortLabel: '重要不紧急' },
+  { value: 'notImportantUrgent', label: '不重要但紧急', shortLabel: '不重要但紧急' },
+  { value: 'notImportantNotUrgent', label: '不重要不紧急', shortLabel: '不重要不紧急' }
 ]
 type Dialog =
   | { kind: 'group'; group?: Group }
@@ -199,7 +208,10 @@ function App(): React.JSX.Element {
   const [unfinishedSubtaskCounts, setUnfinishedSubtaskCounts] = useState<Record<string, number>>({})
   const [availableTags, setAvailableTags] = useState<Tag[]>([])
   const [attachmentTaskTags, setAttachmentTaskTags] = useState<Record<string, Tag[]>>({})
+  const [temporaryItemTags, setTemporaryItemTags] = useState<Record<string, Tag[]>>({})
+  const [subtaskTags, setSubtaskTags] = useState<Record<string, Tag[]>>({})
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([])
+  const [dialogQuadrant, setDialogQuadrant] = useState<Quadrant | ''>('')
   const [tagManagerOpen, setTagManagerOpen] = useState(false)
   const [newTagName, setNewTagName] = useState('')
   const [newTagColor, setNewTagColor] = useState('#368A82')
@@ -213,6 +225,16 @@ function App(): React.JSX.Element {
   const [archives, setArchives] = useState<TemporaryItem[]>([])
   const [attachmentArchives, setAttachmentArchives] = useState<AttachmentTask[]>([])
   const [calendarEntries, setCalendarEntries] = useState<CalendarEntry[]>([])
+  const [quadrantEntries, setQuadrantEntries] = useState<QuadrantEntry[]>([])
+  const [quadrantGroupFilter, setQuadrantGroupFilter] = useState('')
+  const [quadrantTypeFilter, setQuadrantTypeFilter] = useState('')
+  const [quadrantTagFilter, setQuadrantTagFilter] = useState('')
+  const [quadrantMenu, setQuadrantMenu] = useState<{
+    entry: QuadrantEntry
+    left: number
+    top: number
+  } | null>(null)
+  const quadrantMenuRef = useRef<HTMLDivElement>(null)
   const [hoveredCalendarTooltip, setHoveredCalendarTooltip] = useState<CalendarTooltip>(null)
   const [focusedCalendarTooltip, setFocusedCalendarTooltip] = useState<CalendarTooltip>(null)
   const [calendarDate, setCalendarDate] = useState(() => new Date())
@@ -326,8 +348,25 @@ function App(): React.JSX.Element {
   const loadItems = useCallback(
     async (groupId: string) => {
       const result = await api.temporaryItems.list({ groupId })
-      if (result.ok) setItems(result.data)
-      else setError(result.error.message)
+      if (!result.ok) {
+        setError(result.error.message)
+        return
+      }
+      setItems(result.data)
+      const tagResults = await Promise.all(
+        result.data.map((item) =>
+          api.tags.listForTarget({ targetType: 'temporaryItem', targetId: item.id })
+        )
+      )
+      setTemporaryItemTags((current) => ({
+        ...current,
+        ...Object.fromEntries(
+          result.data.flatMap((item, index) => {
+            const tags = tagResults[index]
+            return tags?.ok ? [[item.id, tags.data]] : []
+          })
+        )
+      }))
     },
     [api]
   )
@@ -400,6 +439,22 @@ function App(): React.JSX.Element {
       if (tagResult.ok)
         setAttachmentTaskTags((current) => ({ ...current, [taskId]: tagResult.data }))
       else setError(tagResult.error.message)
+      if (subtaskResult.ok) {
+        const subtaskTagResults = await Promise.all(
+          subtaskResult.data.map((subtask) =>
+            api.tags.listForTarget({ targetType: 'subtask', targetId: subtask.id })
+          )
+        )
+        setSubtaskTags((current) => ({
+          ...current,
+          ...Object.fromEntries(
+            subtaskResult.data.flatMap((subtask, index) => {
+              const tags = subtaskTagResults[index]
+              return tags?.ok ? [[subtask.id, tags.data]] : []
+            })
+          )
+        }))
+      }
     },
     [api]
   )
@@ -448,6 +503,29 @@ function App(): React.JSX.Element {
       else setError(result.error.message)
     })
   }, [api, view, calendarDate, calendarMode])
+
+  useEffect(() => {
+    if (view !== 'quadrants') return
+    const input = {
+      ...(quadrantGroupFilter ? { groupId: quadrantGroupFilter } : {}),
+      ...(quadrantTypeFilter ? { targetType: quadrantTypeFilter as TaskTargetType } : {}),
+      ...(quadrantTagFilter ? { tagId: quadrantTagFilter } : {})
+    }
+    void api.quadrants.list(input).then((result) => {
+      if (result.ok) setQuadrantEntries(result.data)
+      else setError(result.error.message)
+    })
+  }, [api, view, quadrantGroupFilter, quadrantTypeFilter, quadrantTagFilter])
+
+  useEffect(() => {
+    if (!quadrantMenu) return
+    quadrantMenuRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
+    const close = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setQuadrantMenu(null)
+    }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [quadrantMenu])
 
   useEffect(() => {
     if (
@@ -576,9 +654,74 @@ function App(): React.JSX.Element {
     setItems(result.data)
     const item = result.data.find(({ id }) => id === entry.id)
     if (item) {
-      setReminderEnabled(Boolean(item.reminderAt))
-      setDialog({ kind: 'item', item })
+      await openItemDialog(item)
     }
+  }
+
+  async function openQuadrantEntry(entry: QuadrantEntry): Promise<void> {
+    setError('')
+    setView('list')
+    setSelectedGroupId(entry.groupId)
+    if (entry.targetType === 'temporaryItem') {
+      setSelectedAttachmentTaskId(null)
+      const result = await api.temporaryItems.list({ groupId: entry.groupId })
+      if (!result.ok) {
+        setError(result.error.message)
+        return
+      }
+      setItems(result.data)
+      const item = result.data.find(({ id }) => id === entry.id)
+      if (!item) return setError('找不到这个临时事项。')
+      await openItemDialog(item)
+      return
+    }
+    const taskId = entry.targetType === 'subtask' ? entry.parentTaskId : entry.id
+    if (!taskId) return setError('找不到子任务所属的附件任务。')
+    setSelectedAttachmentTaskId(taskId)
+    setFocusSubtaskId(entry.targetType === 'subtask' ? entry.id : null)
+    lastScrolledSubtaskId.current = null
+  }
+
+  async function openItemDialog(item?: TemporaryItem): Promise<void> {
+    setReminderEnabled(Boolean(item?.reminderAt))
+    setSelectedTagIds([])
+    setDialogQuadrant('')
+    if (item) {
+      const [tagResult, quadrantResult] = await Promise.all([
+        api.tags.listForTarget({ targetType: 'temporaryItem', targetId: item.id }),
+        api.quadrants.list({ groupId: item.groupId, targetType: 'temporaryItem' })
+      ])
+      if (tagResult.ok) setSelectedTagIds(tagResult.data.map(({ id }) => id))
+      else setError(tagResult.error.message)
+      if (quadrantResult.ok)
+        setDialogQuadrant(quadrantResult.data.find(({ id }) => id === item.id)?.quadrant ?? '')
+      else setError(quadrantResult.error.message)
+    }
+    setDialog({ kind: 'item', item })
+  }
+
+  async function setEntryQuadrant(entry: QuadrantEntry, quadrant: Quadrant | null): Promise<void> {
+    const result = await api.quadrants.set({
+      targetType: entry.targetType,
+      targetId: entry.id,
+      quadrant
+    })
+    setQuadrantMenu(null)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setQuadrantEntries((current) =>
+      quadrant === null
+        ? current.filter(
+            (candidate) => candidate.id !== entry.id || candidate.targetType !== entry.targetType
+          )
+        : current.map((candidate) =>
+            candidate.id === entry.id && candidate.targetType === entry.targetType
+              ? { ...candidate, quadrant }
+              : candidate
+          )
+    )
   }
 
   const monthTitle = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long' }).format(
@@ -732,12 +875,30 @@ function App(): React.JSX.Element {
       setError(result.error.message)
       return
     }
+    let saveError = ''
+    const [tagsResult, quadrantResult] = await Promise.all([
+      api.tags.setForTarget({
+        targetType: 'temporaryItem',
+        targetId: result.data.id,
+        tagIds: selectedTagIds
+      }),
+      result.data.completedAt
+        ? Promise.resolve({ ok: true as const, data: undefined })
+        : api.quadrants.set({
+            targetType: 'temporaryItem',
+            targetId: result.data.id,
+            quadrant: dialogQuadrant || null
+          })
+    ])
+    if (!quadrantResult.ok) saveError = quadrantResult.error.message
+    if (!tagsResult.ok) saveError = tagsResult.error.message
+    else setTemporaryItemTags((current) => ({ ...current, [result.data.id]: tagsResult.data }))
     setItems((current) =>
       dialog?.kind === 'item' && dialog.item
         ? current.map((item) => (item.id === result.data.id ? result.data : item))
         : [...current, result.data]
     )
-    setError('')
+    setError(saveError)
     setDialog(null)
   }
 
@@ -766,6 +927,7 @@ function App(): React.JSX.Element {
     }
     setAvailableTags(tags.data)
     setSelectedTagIds([])
+    setDialogQuadrant('')
     setTagManagerOpen(false)
     setEditingTag(null)
     setTagToDelete(null)
@@ -814,16 +976,26 @@ function App(): React.JSX.Element {
   }
 
   async function editAttachmentTask(task: AttachmentTask): Promise<void> {
-    const [allTags, taskTags] = await Promise.all([
+    const [allTags, taskTags, quadrantResult] = await Promise.all([
       api.tags.list(),
-      api.tags.listForTask({ taskId: task.id })
+      api.tags.listForTask({ taskId: task.id }),
+      api.quadrants.list({ groupId: task.groupId, targetType: 'attachmentTask' })
     ])
-    if (!allTags.ok || !taskTags.ok) {
-      setError(!allTags.ok ? allTags.error.message : !taskTags.ok ? taskTags.error.message : '')
+    if (!allTags.ok || !taskTags.ok || !quadrantResult.ok) {
+      setError(
+        !allTags.ok
+          ? allTags.error.message
+          : !taskTags.ok
+            ? taskTags.error.message
+            : !quadrantResult.ok
+              ? quadrantResult.error.message
+              : ''
+      )
       return
     }
     setAvailableTags(allTags.data)
     setSelectedTagIds(taskTags.data.map((tag) => tag.id))
+    setDialogQuadrant(quadrantResult.data.find(({ id }) => id === task.id)?.quadrant ?? '')
     setTagManagerOpen(false)
     setEditingTag(null)
     setTagToDelete(null)
@@ -863,6 +1035,22 @@ function App(): React.JSX.Element {
         ])
       )
     )
+    setTemporaryItemTags((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([id, tags]) => [
+          id,
+          tags.map((tag) => (tag.id === result.data.id ? result.data : tag))
+        ])
+      )
+    )
+    setSubtaskTags((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([id, tags]) => [
+          id,
+          tags.map((tag) => (tag.id === result.data.id ? result.data : tag))
+        ])
+      )
+    )
     setEditingTag(null)
     setError('')
   }
@@ -879,6 +1067,22 @@ function App(): React.JSX.Element {
       Object.fromEntries(
         Object.entries(current).map(([taskId, tags]) => [
           taskId,
+          tags.filter((tag) => tag.id !== tagToDelete.id)
+        ])
+      )
+    )
+    setTemporaryItemTags((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([id, tags]) => [
+          id,
+          tags.filter((tag) => tag.id !== tagToDelete.id)
+        ])
+      )
+    )
+    setSubtaskTags((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([id, tags]) => [
+          id,
           tags.filter((tag) => tag.id !== tagToDelete.id)
         ])
       )
@@ -916,10 +1120,20 @@ function App(): React.JSX.Element {
       setError(result.error.message)
       return
     }
-    const tagResult = await api.attachmentTasks.setTags({
-      taskId: result.data.id,
-      tagIds: selectedTagIds
-    })
+    const [tagResult, quadrantResult] = await Promise.all([
+      api.tags.setForTarget({
+        targetType: 'attachmentTask',
+        targetId: result.data.id,
+        tagIds: selectedTagIds
+      }),
+      result.data.completedAt
+        ? Promise.resolve({ ok: true as const, data: undefined })
+        : api.quadrants.set({
+            targetType: 'attachmentTask',
+            targetId: result.data.id,
+            quadrant: dialogQuadrant || null
+          })
+    ])
     setAttachmentTasks((current) =>
       dialog?.kind === 'attachment-task' && dialog.task
         ? current.map((task) => (task.id === result.data.id ? result.data : task))
@@ -928,7 +1142,8 @@ function App(): React.JSX.Element {
     if (!tagResult.ok) setError(tagResult.error.message)
     else {
       setAttachmentTaskTags((current) => ({ ...current, [result.data.id]: tagResult.data }))
-      setError('')
+      if (!quadrantResult.ok) setError(quadrantResult.error.message)
+      else setError('')
     }
     setDialog(null)
     if (dialog?.kind === 'attachment-task' && !dialog.task && pendingAttachmentFiles.length > 0) {
@@ -980,13 +1195,66 @@ function App(): React.JSX.Element {
       setError(result.error.message)
       return
     }
+    let saveError = ''
+    const [tagResult, quadrantResult] = await Promise.all([
+      api.tags.setForTarget({
+        targetType: 'subtask',
+        targetId: result.data.id,
+        tagIds: selectedTagIds
+      }),
+      result.data.completedAt
+        ? Promise.resolve({ ok: true as const, data: undefined })
+        : api.quadrants.set({
+            targetType: 'subtask',
+            targetId: result.data.id,
+            quadrant: dialogQuadrant || null
+          })
+    ])
+    if (!quadrantResult.ok) saveError = quadrantResult.error.message
+    if (!tagResult.ok) saveError = tagResult.error.message
+    else setSubtaskTags((current) => ({ ...current, [result.data.id]: tagResult.data }))
     setSubtasks((current) =>
       dialog.subtask
         ? current.map((subtask) => (subtask.id === result.data.id ? result.data : subtask))
         : [...current, result.data]
     )
+    const savedTags = await api.tags.listForTarget({
+      targetType: 'subtask',
+      targetId: result.data.id
+    })
+    if (savedTags.ok)
+      setSubtaskTags((current) => ({ ...current, [result.data.id]: savedTags.data }))
+    else saveError = savedTags.error.message
     setDialog(null)
-    setError('')
+    setError(saveError)
+  }
+
+  async function openSubtaskDialog(taskId: string, subtask?: AttachmentSubtask): Promise<void> {
+    setReminderEnabled(Boolean(subtask?.reminderAt))
+    setSelectedTagIds([])
+    setDialogQuadrant('')
+    if (subtask) {
+      const [allTags, taskTags, quadrantResult] = await Promise.all([
+        api.tags.list(),
+        api.tags.listForTarget({ targetType: 'subtask', targetId: subtask.id }),
+        api.quadrants.list({
+          ...(selectedGroupId ? { groupId: selectedGroupId } : {}),
+          targetType: 'subtask'
+        })
+      ])
+      if (allTags.ok) setAvailableTags(allTags.data)
+      else setError(allTags.error.message)
+      if (taskTags.ok) setSelectedTagIds(taskTags.data.map(({ id }) => id))
+      else setError(taskTags.error.message)
+      if (quadrantResult.ok)
+        setDialogQuadrant(quadrantResult.data.find(({ id }) => id === subtask.id)?.quadrant ?? '')
+      else setError(quadrantResult.error.message)
+    } else {
+      const allTags = await api.tags.list()
+      if (allTags.ok) setAvailableTags(allTags.data)
+      else setError(allTags.error.message)
+    }
+    setDialog({ kind: 'subtask', taskId, subtask })
   }
 
   async function toggleAttachmentTask(task: AttachmentTask): Promise<void> {
@@ -1246,6 +1514,17 @@ function App(): React.JSX.Element {
         </nav>
         <div className="global-nav" aria-label="其他页面">
           <button
+            className={`nav-row ${view === 'quadrants' ? 'selected' : ''}`}
+            aria-label="四象限"
+            onClick={() => {
+              setView('quadrants')
+              setQuadrantMenu(null)
+              setError('')
+            }}
+          >
+            <span className="nav-glyph">▦</span>四象限
+          </button>
+          <button
             className={`nav-row ${view === 'calendar' ? 'selected' : ''}`}
             aria-label="日历"
             onClick={() => {
@@ -1310,6 +1589,180 @@ function App(): React.JSX.Element {
             <button className="primary-button" onClick={() => setDialog({ kind: 'group' })}>
               创建分组
             </button>
+          </section>
+        )}
+        {!loading && view === 'quadrants' && (
+          <section className="global-page quadrants-page">
+            <header className="page-header quadrants-header">
+              <div>
+                <div className="eyebrow">待处理任务</div>
+                <h1>四象限</h1>
+              </div>
+              <div className="quadrant-filters" aria-label="四象限筛选">
+                <label>
+                  分组
+                  <select
+                    aria-label="按分组筛选"
+                    value={quadrantGroupFilter}
+                    onChange={(event) => setQuadrantGroupFilter(event.target.value)}
+                  >
+                    <option value="">所有分组</option>
+                    {groups.map((group) => (
+                      <option value={group.id} key={group.id}>
+                        {group.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  类型
+                  <select
+                    aria-label="按任务类型筛选"
+                    value={quadrantTypeFilter}
+                    onChange={(event) => setQuadrantTypeFilter(event.target.value)}
+                  >
+                    <option value="">全部类型</option>
+                    <option value="temporaryItem">临时事项</option>
+                    <option value="attachmentTask">附件任务</option>
+                    <option value="subtask">子任务</option>
+                  </select>
+                </label>
+                <label>
+                  标签
+                  <select
+                    aria-label="按分类标签筛选"
+                    value={quadrantTagFilter}
+                    onChange={(event) => setQuadrantTagFilter(event.target.value)}
+                  >
+                    <option value="">全部标签</option>
+                    {availableTags.map((tag) => (
+                      <option value={tag.id} key={tag.id}>
+                        {tag.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </header>
+            <div className="quadrant-board">
+              {quadrants.map((quadrant) => {
+                const entries = quadrantEntries.filter((entry) => entry.quadrant === quadrant.value)
+                return (
+                  <section
+                    className={`quadrant-panel quadrant-${quadrant.value}`}
+                    key={quadrant.value}
+                    aria-label={quadrant.label}
+                  >
+                    <header>
+                      <h2>{quadrant.label}</h2>
+                      <span>{entries.length} 项</span>
+                    </header>
+                    {entries.length === 0 ? (
+                      <p className="quadrant-empty">暂无任务</p>
+                    ) : (
+                      <ul className="quadrant-list">
+                        {entries.map((entry) => (
+                          <li key={`${entry.targetType}-${entry.id}`}>
+                            <button
+                              className="quadrant-card"
+                              aria-label={`${entry.title}，${entry.groupName}，${entry.targetType === 'temporaryItem' ? '临时事项' : entry.targetType === 'attachmentTask' ? '附件任务' : '子任务'}，截止 ${displayDate(entry.dueAt)}${entry.parentTaskTitle ? `，主任务 ${entry.parentTaskTitle}` : ''}`}
+                              onClick={() => void openQuadrantEntry(entry)}
+                              onContextMenu={(event) => {
+                                event.preventDefault()
+                                setQuadrantMenu({
+                                  entry,
+                                  left: Math.min(event.clientX, window.innerWidth - 244),
+                                  top: Math.min(event.clientY, window.innerHeight - 260)
+                                })
+                              }}
+                              onKeyDown={(event) => {
+                                if (
+                                  event.key === 'ContextMenu' ||
+                                  (event.shiftKey && event.key === 'F10')
+                                ) {
+                                  event.preventDefault()
+                                  const bounds = event.currentTarget.getBoundingClientRect()
+                                  setQuadrantMenu({
+                                    entry,
+                                    left: Math.min(bounds.left, window.innerWidth - 244),
+                                    top: Math.min(bounds.bottom, window.innerHeight - 260)
+                                  })
+                                }
+                              }}
+                            >
+                              <span className="quadrant-card-title">{entry.title}</span>
+                              {entry.parentTaskTitle && (
+                                <span className="quadrant-card-parent">
+                                  ↳ 主任务：{entry.parentTaskTitle}
+                                </span>
+                              )}
+                              <span className="quadrant-card-meta">
+                                {entry.groupName} ·{' '}
+                                {entry.targetType === 'temporaryItem'
+                                  ? '临时事项'
+                                  : entry.targetType === 'attachmentTask'
+                                    ? '附件任务'
+                                    : '子任务'}{' '}
+                                · 截止 {displayDate(entry.dueAt)}
+                              </span>
+                              {entry.tags.length > 0 && (
+                                <span
+                                  className="task-tag-list"
+                                  aria-label={`${entry.title}的分类标签`}
+                                >
+                                  {entry.tags.map((tag) => (
+                                    <span
+                                      className="task-tag-chip"
+                                      key={tag.id}
+                                      style={{ '--tag-color': tag.color } as React.CSSProperties}
+                                    >
+                                      {tag.name}
+                                    </span>
+                                  ))}
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )
+              })}
+            </div>
+            {quadrantMenu && (
+              <div
+                className="quadrant-context-menu"
+                role="menu"
+                aria-label={`设置${quadrantMenu.entry.title}的四象限`}
+                style={{ left: quadrantMenu.left, top: quadrantMenu.top }}
+                ref={quadrantMenuRef}
+                onMouseLeave={() => setQuadrantMenu(null)}
+              >
+                {quadrants.map((quadrant) => (
+                  <button
+                    role="menuitem"
+                    key={quadrant.value}
+                    aria-current={
+                      quadrant.value === quadrantMenu.entry.quadrant ? 'true' : undefined
+                    }
+                    onClick={() => void setEntryQuadrant(quadrantMenu.entry, quadrant.value)}
+                  >
+                    {quadrant.label}
+                    {quadrant.value === quadrantMenu.entry.quadrant && (
+                      <span aria-hidden="true">✓</span>
+                    )}
+                  </button>
+                ))}
+                <button
+                  role="menuitem"
+                  className="quadrant-clear"
+                  onClick={() => void setEntryQuadrant(quadrantMenu.entry, null)}
+                >
+                  清除象限分类
+                </button>
+              </div>
+            )}
           </section>
         )}
         {!loading && view === 'calendar' && (
@@ -1585,8 +2038,7 @@ function App(): React.JSX.Element {
                   className="quiet-button"
                   onClick={() => {
                     setError('')
-                    setReminderEnabled(false)
-                    setDialog({ kind: 'item' })
+                    void openItemDialog()
                   }}
                 >
                   ＋ 添加事项
@@ -1646,8 +2098,7 @@ function App(): React.JSX.Element {
                     <button
                       className="text-button"
                       onClick={() => {
-                        setReminderEnabled(false)
-                        setDialog({ kind: 'item' })
+                        void openItemDialog()
                       }}
                     >
                       添加第一项
@@ -1695,6 +2146,17 @@ function App(): React.JSX.Element {
                                 ? `提醒于 ${displayDate(item.reminderAt)}`
                                 : '未设置提醒'}
                           </div>
+                          <div className="task-tag-list" aria-label={`${item.title}的标签`}>
+                            {(temporaryItemTags[item.id] ?? []).map((tag) => (
+                              <span
+                                className="task-tag-chip"
+                                key={tag.id}
+                                style={{ '--tag-color': tag.color } as React.CSSProperties}
+                              >
+                                {tag.name}
+                              </span>
+                            ))}
+                          </div>
                         </div>
                         <div className="item-date">
                           <span>{isOverdue(item.dueAt, item.completedAt) ? '已逾期' : '截止'}</span>
@@ -1729,8 +2191,7 @@ function App(): React.JSX.Element {
                             className="icon-button"
                             aria-label={`编辑${item.title}`}
                             onClick={() => {
-                              setReminderEnabled(Boolean(item.reminderAt))
-                              setDialog({ kind: 'item', item })
+                              void openItemDialog(item)
                             }}
                           >
                             编辑
@@ -1945,8 +2406,7 @@ function App(): React.JSX.Element {
                 <button
                   className="quiet-button"
                   onClick={() => {
-                    setReminderEnabled(false)
-                    setDialog({ kind: 'subtask', taskId: selectedAttachmentTask.id })
+                    void openSubtaskDialog(selectedAttachmentTask.id)
                   }}
                 >
                   ＋ 添加子任务
@@ -1985,13 +2445,23 @@ function App(): React.JSX.Element {
                               : `截止 ${displayDate(subtask.dueAt)}`}
                           {subtask.reminderAt && ` · 提醒于 ${displayDate(subtask.reminderAt)}`}
                         </div>
+                        <div className="task-tag-list" aria-label={`${subtask.title}的标签`}>
+                          {(subtaskTags[subtask.id] ?? []).map((tag) => (
+                            <span
+                              className="task-tag-chip"
+                              key={tag.id}
+                              style={{ '--tag-color': tag.color } as React.CSSProperties}
+                            >
+                              {tag.name}
+                            </span>
+                          ))}
+                        </div>
                       </div>
                       <button
                         className="icon-button"
                         aria-label={`编辑${subtask.title}`}
                         onClick={() => {
-                          setReminderEnabled(Boolean(subtask.reminderAt))
-                          setDialog({ kind: 'subtask', taskId: selectedAttachmentTask.id, subtask })
+                          void openSubtaskDialog(selectedAttachmentTask.id, subtask)
                         }}
                       >
                         编辑
@@ -2353,6 +2823,53 @@ function App(): React.JSX.Element {
                   defaultValue={dialog.item ? localDateTime(dialog.item.dueAt) : ''}
                 />
               </label>
+              <label>
+                四象限分类
+                <select
+                  aria-label="四象限分类"
+                  value={dialogQuadrant}
+                  onChange={(event) => setDialogQuadrant(event.target.value as Quadrant | '')}
+                  disabled={Boolean(dialog.item?.completedAt)}
+                >
+                  <option value="">不加入四象限</option>
+                  {quadrants.map((quadrant) => (
+                    <option value={quadrant.value} key={quadrant.value}>
+                      {quadrant.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <fieldset className="task-tag-editor">
+                <legend>分类标签</legend>
+                {availableTags.length === 0 ? (
+                  <p className="detail-empty">还没有分类标签。</p>
+                ) : (
+                  <div className="tag-selection-list">
+                    {availableTags.map((tag) => (
+                      <label className="tag-choice" key={tag.id}>
+                        <input
+                          type="checkbox"
+                          aria-label={`使用标签：${tag.name}`}
+                          checked={selectedTagIds.includes(tag.id)}
+                          onChange={(event) =>
+                            setSelectedTagIds((current) =>
+                              event.target.checked
+                                ? [...new Set([...current, tag.id])]
+                                : current.filter((id) => id !== tag.id)
+                            )
+                          }
+                        />
+                        <span
+                          className="task-tag-chip"
+                          style={{ '--tag-color': tag.color } as React.CSSProperties}
+                        >
+                          {tag.name}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </fieldset>
               <label className="reminder-toggle">
                 <input
                   type="checkbox"
@@ -2440,6 +2957,22 @@ function App(): React.JSX.Element {
                   required
                   defaultValue={dialog.task ? localDateTime(dialog.task.dueAt) : ''}
                 />
+              </label>
+              <label>
+                四象限分类
+                <select
+                  aria-label="四象限分类"
+                  value={dialogQuadrant}
+                  onChange={(event) => setDialogQuadrant(event.target.value as Quadrant | '')}
+                  disabled={Boolean(dialog.task?.completedAt)}
+                >
+                  <option value="">不加入四象限</option>
+                  {quadrants.map((quadrant) => (
+                    <option value={quadrant.value} key={quadrant.value}>
+                      {quadrant.label}
+                    </option>
+                  ))}
+                </select>
               </label>
               <fieldset className="task-tag-editor">
                 <legend>任务标签</legend>
@@ -2571,7 +3104,7 @@ function App(): React.JSX.Element {
                       >
                         <p>
                           删除“{tagToDelete.name}
-                          ”会从使用它的附件任务中解除关联，不会删除任务或资料。
+                          ”会从使用它的任务中解除关联，不会删除任务、子任务或资料。
                         </p>
                         <button
                           type="button"
@@ -2666,6 +3199,53 @@ function App(): React.JSX.Element {
                   defaultValue={dialog.subtask ? localDateTime(dialog.subtask.dueAt) : ''}
                 />
               </label>
+              <label>
+                四象限分类
+                <select
+                  aria-label="四象限分类"
+                  value={dialogQuadrant}
+                  onChange={(event) => setDialogQuadrant(event.target.value as Quadrant | '')}
+                  disabled={Boolean(dialog.subtask?.completedAt)}
+                >
+                  <option value="">不加入四象限</option>
+                  {quadrants.map((quadrant) => (
+                    <option value={quadrant.value} key={quadrant.value}>
+                      {quadrant.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <fieldset className="task-tag-editor">
+                <legend>分类标签</legend>
+                {availableTags.length === 0 ? (
+                  <p className="detail-empty">还没有分类标签。</p>
+                ) : (
+                  <div className="tag-selection-list">
+                    {availableTags.map((tag) => (
+                      <label className="tag-choice" key={tag.id}>
+                        <input
+                          type="checkbox"
+                          aria-label={`使用标签：${tag.name}`}
+                          checked={selectedTagIds.includes(tag.id)}
+                          onChange={(event) =>
+                            setSelectedTagIds((current) =>
+                              event.target.checked
+                                ? [...new Set([...current, tag.id])]
+                                : current.filter((id) => id !== tag.id)
+                            )
+                          }
+                        />
+                        <span
+                          className="task-tag-chip"
+                          style={{ '--tag-color': tag.color } as React.CSSProperties}
+                        >
+                          {tag.name}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </fieldset>
               <label className="reminder-toggle">
                 <input
                   type="checkbox"

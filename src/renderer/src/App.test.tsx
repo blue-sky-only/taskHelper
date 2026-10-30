@@ -9,7 +9,8 @@ import type {
   Group,
   TaskHelperApi,
   Tag,
-  TemporaryItem
+  TemporaryItem,
+  QuadrantEntry
 } from '../../shared/api'
 import App from './App'
 
@@ -129,7 +130,9 @@ function makeApi(overrides: Record<string, unknown> = {}): {
       create: vi.fn(async () => ({ ok: true, data: tag })),
       rename: vi.fn(async () => ({ ok: true, data: tag })),
       delete: vi.fn(async () => ({ ok: true, data: undefined })),
-      listForTask: vi.fn(async () => ({ ok: true, data: [] as Tag[] }))
+      listForTask: vi.fn(async () => ({ ok: true, data: [] as Tag[] })),
+      listForTarget: vi.fn(async () => ({ ok: true, data: [] as Tag[] })),
+      setForTarget: vi.fn(async () => ({ ok: true, data: [] as Tag[] }))
     },
     reminders: {
       listNotifications: vi.fn(async () => empty<never[]>()),
@@ -174,6 +177,10 @@ function makeApi(overrides: Record<string, unknown> = {}): {
       }))
     },
     calendar: { list: vi.fn(async () => ({ ok: true, data: [] })) },
+    quadrants: {
+      list: vi.fn(async () => ({ ok: true, data: [] as QuadrantEntry[] })),
+      set: vi.fn(async () => ({ ok: true, data: undefined }))
+    },
     ...overrides
   }
   Object.assign(window, { taskHelper: api })
@@ -183,6 +190,117 @@ function makeApi(overrides: Record<string, unknown> = {}): {
 afterEach(cleanup)
 
 describe('TaskHelper 主界面', () => {
+  it('四象限看板显示跨分组任务并通过右键菜单切换象限', async () => {
+    const user = userEvent.setup()
+    const { api, group, tag } = makeApi()
+    const entry: QuadrantEntry = {
+      id: 'item-1',
+      groupId: group.id,
+      groupName: group.name,
+      title: '交付报告',
+      targetType: 'temporaryItem',
+      dueAt: '2026-10-30T09:00:00.000Z',
+      completedAt: null,
+      quadrant: 'urgentImportant',
+      tags: [tag]
+    }
+    api.quadrants.list = vi.fn(async () => ({ ok: true as const, data: [entry] }))
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: '四象限' }))
+
+    expect(await screen.findByRole('heading', { name: '四象限' })).toBeTruthy()
+    expect(screen.getByText('交付报告')).toBeTruthy()
+    expect(screen.getByText('客户')).toBeTruthy()
+    expect(api.quadrants.list).toHaveBeenCalledWith({})
+    const card = screen.getByRole('button', { name: /交付报告/ })
+    expect(card.hasAttribute('draggable')).toBe(false)
+    fireEvent.contextMenu(card)
+    await user.click(await screen.findByRole('menuitem', { name: '重要不紧急' }))
+    expect(api.quadrants.set).toHaveBeenCalledWith({
+      targetType: 'temporaryItem',
+      targetId: entry.id,
+      quadrant: 'importantNotUrgent'
+    })
+    fireEvent.keyDown(screen.getByRole('button', { name: /交付报告/ }), {
+      key: 'F10',
+      shiftKey: true
+    })
+    const clearQuadrant = await screen.findByRole('menuitem', { name: '清除象限分类' })
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: '重要且紧急' }))
+    )
+    await user.click(clearQuadrant)
+    expect(api.quadrants.set).toHaveBeenLastCalledWith({
+      targetType: 'temporaryItem',
+      targetId: entry.id,
+      quadrant: null
+    })
+  })
+
+  it('临时事项可保存四象限和自定义分类标签', async () => {
+    const user = userEvent.setup()
+    const { api, tag } = makeApi()
+    api.tags.list = vi.fn(async () => ({ ok: true as const, data: [tag] }))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '＋ 添加事项' }))
+    const dialog = await screen.findByRole('dialog', { name: '添加事项' })
+    await user.type(within(dialog).getByLabelText('事项名称'), '带分类的事项')
+    await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-30T09:00')
+    await user.selectOptions(within(dialog).getByLabelText('四象限分类'), 'urgentImportant')
+    await user.click(within(dialog).getByLabelText('使用标签：客户'))
+    await user.click(within(dialog).getByRole('button', { name: '保存事项' }))
+    await waitFor(() =>
+      expect(api.quadrants.set).toHaveBeenCalledWith({
+        targetType: 'temporaryItem',
+        targetId: 'item-1',
+        quadrant: 'urgentImportant'
+      })
+    )
+    expect(api.tags.setForTarget).toHaveBeenCalledWith({
+      targetType: 'temporaryItem',
+      targetId: 'item-1',
+      tagIds: [tag.id]
+    })
+  })
+
+  it('点击四象限临时事项卡片会打开来源事项编辑页', async () => {
+    const user = userEvent.setup()
+    const { api, group } = makeApi()
+    const entry: QuadrantEntry = {
+      id: 'item-1',
+      groupId: group.id,
+      groupName: group.name,
+      title: '交付报告',
+      targetType: 'temporaryItem',
+      dueAt: '2026-10-30T09:00:00.000Z',
+      completedAt: null,
+      quadrant: 'urgentImportant',
+      tags: []
+    }
+    api.quadrants.list = vi.fn(async () => ({ ok: true as const, data: [entry] }))
+    api.temporaryItems.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        {
+          id: entry.id,
+          groupId: entry.groupId,
+          title: entry.title,
+          dueAt: entry.dueAt,
+          reminderAt: null,
+          completedAt: null,
+          createdAt: group.createdAt,
+          updatedAt: group.updatedAt
+        }
+      ]
+    }))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '四象限' }))
+    await user.click(await screen.findByRole('button', { name: /交付报告/ }))
+    expect(await screen.findByRole('dialog', { name: '编辑事项' })).toBeTruthy()
+    expect(api.temporaryItems.list).toHaveBeenCalledWith({ groupId: group.id })
+  })
+
   it('从全局导航进入月历并以周日开头查询 42 天可见范围', async () => {
     const user = userEvent.setup()
     const { api } = makeApi()
@@ -839,24 +957,72 @@ describe('TaskHelper 主界面', () => {
     const { api, group, attachmentTask, tag } = makeApi()
     api.tags.list = vi.fn(async () => ({ ok: true as const, data: [tag] }))
     api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [] }))
-    api.attachmentTasks.setTags = vi.fn(async () => ({ ok: true as const, data: [tag] }))
+    api.tags.setForTarget = vi.fn(async () => ({ ok: true as const, data: [tag] }))
     render(<App />)
     await user.click(await screen.findByRole('button', { name: '新建附件任务' }))
     const dialog = await screen.findByRole('dialog', { name: '新建附件任务' })
     await user.type(within(dialog).getByLabelText('任务名称'), '新任务')
     await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-30T09:00')
+    await user.selectOptions(within(dialog).getByLabelText('四象限分类'), 'urgentImportant')
     await user.click(within(dialog).getByLabelText('使用标签：客户'))
     await user.click(within(dialog).getByRole('button', { name: '保存任务' }))
 
     await waitFor(() => expect(api.attachmentTasks.create).toHaveBeenCalled())
     await waitFor(() =>
-      expect(api.attachmentTasks.setTags).toHaveBeenCalledWith({
-        taskId: attachmentTask.id,
+      expect(api.tags.setForTarget).toHaveBeenCalledWith({
+        targetType: 'attachmentTask',
+        targetId: attachmentTask.id,
         tagIds: [tag.id]
       })
     )
+    expect(api.quadrants.set).toHaveBeenCalledWith({
+      targetType: 'attachmentTask',
+      targetId: attachmentTask.id,
+      quadrant: 'urgentImportant'
+    })
     expect(api.tags.list).toHaveBeenCalled()
     expect(group.id).toBe('group-1')
+  })
+
+  it('子任务可设置四象限和自定义分类标签', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask, tag } = makeApi()
+    const subtask: AttachmentSubtask = {
+      id: 'subtask-1',
+      taskId: attachmentTask.id,
+      title: '编写提纲',
+      dueAt: '2026-10-30T09:00:00.000Z',
+      reminderAt: null,
+      completedAt: null,
+      createdAt: attachmentTask.createdAt,
+      updatedAt: attachmentTask.updatedAt
+    }
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    api.subtasks.create = vi.fn(async () => ({ ok: true as const, data: subtask }))
+    api.tags.list = vi.fn(async () => ({ ok: true as const, data: [tag] }))
+    render(<App />)
+    await user.click(
+      await screen.findByRole('button', { name: `打开附件任务：${attachmentTask.title}` })
+    )
+    await user.click(await screen.findByRole('button', { name: '＋ 添加子任务' }))
+    const dialog = await screen.findByRole('dialog', { name: '添加子任务' })
+    await user.type(within(dialog).getByLabelText('子任务名称'), '编写提纲')
+    await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-30T09:00')
+    await user.selectOptions(within(dialog).getByLabelText('四象限分类'), 'importantNotUrgent')
+    await user.click(within(dialog).getByLabelText('使用标签：客户'))
+    await user.click(within(dialog).getByRole('button', { name: '保存子任务' }))
+    await waitFor(() =>
+      expect(api.quadrants.set).toHaveBeenCalledWith({
+        targetType: 'subtask',
+        targetId: subtask.id,
+        quadrant: 'importantNotUrgent'
+      })
+    )
+    expect(api.tags.setForTarget).toHaveBeenCalledWith({
+      targetType: 'subtask',
+      targetId: subtask.id,
+      tagIds: [tag.id]
+    })
   })
 
   it('标签管理可改名，并在确认后删除且不删除任务', async () => {
@@ -889,7 +1055,7 @@ describe('TaskHelper 主界面', () => {
     await user.click(within(dialog).getByRole('button', { name: '删除' }))
     expect(api.tags.delete).not.toHaveBeenCalled()
     const confirmation = within(dialog).getByRole('alertdialog', { name: '确认删除标签 重点' })
-    expect(within(confirmation).getByText(/不会删除任务或资料/)).toBeTruthy()
+    expect(within(confirmation).getByText(/不会删除任务、子任务或资料/)).toBeTruthy()
     await user.click(within(confirmation).getByRole('button', { name: '确认删除标签' }))
 
     await waitFor(() => expect(api.tags.delete).toHaveBeenCalledWith({ id: tag.id }))
