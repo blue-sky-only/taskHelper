@@ -84,6 +84,18 @@ function makeApi(overrides: Record<string, unknown> = {}): {
       delete: vi.fn(async () => ({ ok: true, data: undefined })),
       reorder: vi.fn(async () => ({ ok: true, data: undefined }))
     },
+    habits: {
+      list: vi.fn(async () => ({ ok: true, data: [] })),
+      create: vi.fn(async () => ({ ok: true, data: {} })),
+      update: vi.fn(async () => ({ ok: true, data: {} })),
+      archive: vi.fn(async () => ({ ok: true, data: {} })),
+      restore: vi.fn(async () => ({ ok: true, data: {} })),
+      delete: vi.fn(async () => ({ ok: true, data: undefined })),
+      reorder: vi.fn(async () => ({ ok: true, data: undefined })),
+      listCheckIns: vi.fn(async () => ({ ok: true, data: [] })),
+      toggleCheckIn: vi.fn(async () => ({ ok: true, data: null })),
+      getStats: vi.fn(async () => ({ ok: true, data: { currentStreak: 0, bestStreak: 0, totalCheckIns: 0, recentCheckIns: [] } }))
+    },
     groups: {
       list: vi.fn(async () => ({ ok: true, data: [group] })),
       reorder: vi.fn(async () => ({ ok: true, data: undefined })),
@@ -213,6 +225,15 @@ function makeApi(overrides: Record<string, unknown> = {}): {
 afterEach(cleanup)
 
 describe('TaskHelper 主界面', () => {
+  it('侧边栏可打开习惯页面', async () => {
+    const { api } = makeApi()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '习惯' }))
+    expect(await screen.findByRole('heading', { name: '习惯' })).toBeTruthy()
+    expect(api.habits.list).toHaveBeenCalled()
+  })
+
   it('侧边栏可打开专注页面', async () => {
     const { api } = makeApi()
     const focusState: FocusSnapshot = { settings: { focusMinutes: 25, breakMinutes: 5 }, active: null }

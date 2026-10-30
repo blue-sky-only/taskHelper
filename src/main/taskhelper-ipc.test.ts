@@ -67,6 +67,23 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     })
   })
 
+  it('通过统一 IPC 创建习惯并记录本地日期打卡', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void { handlers.set(channel, handler) }
+    } as unknown as Pick<IpcMain, 'handle'>
+    registerTaskHelperIpcHandlers(ipcMain, database)
+    const api = createTaskHelperApi(async (channel, ...args) => {
+      const handler = handlers.get(channel)
+      if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
+      return handler({}, ...args)
+    })
+    const created = await api.habits.create({ name: '阅读', icon: '📚', color: '#368A82', daysOfWeek: [0, 1, 2, 3, 4, 5, 6], timeSlot: 'evening' })
+    if (!created.ok) throw new Error('习惯应创建成功')
+    expect(await api.habits.toggleCheckIn({ habitId: created.data.id, date: '2026-10-30' })).toMatchObject({ ok: true, data: { date: '2026-10-30' } })
+    expect(await api.habits.listCheckIns({ startDate: '2026-10-30', endDate: '2026-10-31' })).toMatchObject({ ok: true, data: [{ habitId: created.data.id }] })
+  })
+
   it('注册统一四象限查询、象限更新和跨类型标签接口', () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {

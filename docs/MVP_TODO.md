@@ -118,12 +118,12 @@
 
 ## P13：习惯打卡
 
-- [待做] 为每天/指定星期计划、唯一打卡、历史补打/撤销、连续次数、归档恢复和永久删除编写行为测试。
-- [待做] 追加 SQLite 迁移与习惯服务/类型化 API，打卡日期采用本机 `YYYY-MM-DD`。
-- [待做] 实现七日导航、按时段分组卡片、内置图标和颜色、最近 30 天记录及统计详情。
-- [待做] 在 macOS Electron 页面验证本周及历史打卡、计划日边界、归档恢复、明暗主题和窄窗口。
+- [已完成] 为每天/指定星期计划、唯一打卡、历史补打/撤销、连续次数、归档恢复、永久删除和卡片排序编写行为测试。
+- [已完成] 追加 SQLite v9 迁移与习惯服务/类型化 API；打卡日期采用本机 `YYYY-MM-DD`，归档保留历史，永久删除级联清理。
+- [已完成] 实现七日导航、按时段分组卡片、内置图标和颜色、最近 30 天打卡及统计详情、归档/恢复/删除和卡片拖放/键盘排序。
+- [已完成] macOS Electron 页面验证新建、当天打卡/撤销、归档恢复和窄窗口单列布局；页面无横向溢出、控制台错误为 0。Windows 暂不验证。
 
-**规则与接口基线：** [`docs/superpowers/specs/2026-10-30-countdown-focus-habits-design.md`](superpowers/specs/2026-10-30-countdown-focus-habits-design.md)。P11 倒数日和 P12 专注已实现并通过自动化及 macOS 页面验证；P13 习惯待实现。
+**规则与接口基线：** [`docs/superpowers/specs/2026-10-30-countdown-focus-habits-design.md`](superpowers/specs/2026-10-30-countdown-focus-habits-design.md)。P11 倒数日、P12 专注与 P13 习惯已通过自动化和 macOS 页面验证；Windows 按用户决定继续搁置。
 
 ### P8 验收矩阵
 

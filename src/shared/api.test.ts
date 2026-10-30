@@ -44,6 +44,28 @@ describe('preload 提醒事件接口', () => {
     ])
   })
 
+  it('通过类型化 API 管理习惯计划、打卡和统计', async () => {
+    const invoke = vi.fn(async () => ({ ok: true as const, data: null }))
+    const api = createTaskHelperApi(invoke)
+    const habitInput = { name: '阅读', icon: '📚' as const, color: '#368A82' as const, daysOfWeek: [1, 3, 5], timeSlot: 'evening' as const }
+
+    await api.habits.list()
+    await api.habits.create(habitInput)
+    await api.habits.update({ ...habitInput, id: 'habit-1' })
+    await api.habits.archive({ id: 'habit-1' })
+    await api.habits.restore({ id: 'habit-1' })
+    await api.habits.reorder({ orderedIds: ['habit-1'] })
+    await api.habits.listCheckIns({ startDate: '2026-10-26', endDate: '2026-11-02' })
+    await api.habits.toggleCheckIn({ habitId: 'habit-1', date: '2026-10-30' })
+    await api.habits.getStats({ habitId: 'habit-1', asOfDate: '2026-10-30' })
+    await api.habits.delete({ id: 'habit-1' })
+
+    expect(invoke.mock.calls.map(([channel]) => channel)).toEqual([
+      'habits:list', 'habits:create', 'habits:update', 'habits:archive', 'habits:restore',
+      'habits:reorder', 'habits:list-check-ins', 'habits:toggle-check-in', 'habits:get-stats', 'habits:delete'
+    ])
+  })
+
   it('通过类型化 API 将三个列表的重排请求发给对应 IPC', async () => {
     const invoke = vi.fn(async () => ({ ok: true as const, data: undefined }))
     const api = createTaskHelperApi(invoke)

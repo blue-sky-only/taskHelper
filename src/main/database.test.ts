@@ -124,10 +124,12 @@ describe('本机 SQLite 持久化', () => {
         'countdowns',
         'focus_settings',
         'focus_active',
-        'focus_sessions'
+        'focus_sessions',
+        'habits',
+        'habit_check_ins'
       ])
     )
-    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
     for (const table of ['temporary_items', 'attachment_tasks', 'attachment_subtasks']) {
       expect(
         (upgraded.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(

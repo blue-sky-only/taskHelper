@@ -1259,6 +1259,84 @@ h1 {
     margin-bottom: 7px;
   }
 }
+
+.habits-header-actions { display: flex; align-items: center; gap: 8px; }
+.habit-week, .habit-detail { border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.habit-week { padding: 14px 18px; margin: 18px 0; }
+.habit-week-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.habit-week-heading h2 { flex: 1; margin: 0; font-size: 15px; font-weight: 650; }
+.habit-week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.habit-week-day { display: grid; justify-items: center; gap: 4px; min-height: 70px; padding: 8px; border: 1px solid transparent; border-radius: 7px; color: var(--muted); background: transparent; font: inherit; cursor: pointer; }
+.habit-week-day strong { color: var(--ink); font-size: 17px; }
+.habit-week-day.selected { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.habit-week-day.selected strong, .habit-week-day.today strong { color: var(--accent); }
+.habit-week-mark { color: transparent; font-size: 6px; }
+.habit-week-day.today .habit-week-mark { color: var(--accent); }
+.habits-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr); align-items: start; gap: 18px; }
+.habit-list { min-width: 0; }
+.habit-time-group { margin: 0 0 17px; }
+.habit-time-group > h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 14px; }
+.habit-time-group > h2 span { color: var(--muted); font-size: 12px; font-weight: 400; }
+.habit-card { display: grid; grid-template-columns: minmax(135px, 1fr) auto auto; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.habit-card + .habit-card { margin-top: 7px; }
+.habit-card.selected { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.habit-card.archived { opacity: 0.7; }
+.habit-card[draggable="true"] { cursor: grab; }
+.habit-card.dragging { opacity: 0.45; }
+.habit-card-main { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0; border: 0; text-align: left; color: var(--ink); background: transparent; cursor: pointer; }
+.habit-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 auto; border-radius: 50%; font-size: 19px; }
+.habit-card-copy { display: grid; min-width: 0; gap: 4px; }
+.habit-card-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.habit-card-copy small { color: var(--muted); font-size: 11px; }
+.habit-week-checks { display: flex; gap: 6px; }
+.habit-check-dot { display: grid; place-items: center; width: 25px; height: 25px; padding: 0; border: 1px solid var(--line); border-radius: 50%; color: white; background: var(--canvas); cursor: pointer; }
+.habit-check-dot.checked { border-color: var(--accent); background: var(--accent); }
+.habit-check-dot.unplanned { opacity: 0.3; }
+.habit-check-dot:disabled { cursor: default; }
+.habit-card-actions { display: flex; align-items: center; gap: 2px; }
+.habit-card-actions .secondary-button, .habit-card-actions .order-button { min-width: 0; padding: 4px 6px; font-size: 11px; }
+.habit-detail { position: sticky; top: 15px; padding: 17px; }
+.habit-detail-heading { display: flex; align-items: center; gap: 11px; }
+.habit-detail-heading h2 { margin: 0; font-size: 16px; }
+.habit-detail-heading p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+.habit-stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 18px; }
+.habit-stat-grid article { display: grid; gap: 7px; padding: 11px; border-radius: 7px; background: var(--canvas); }
+.habit-stat-grid span { color: var(--muted); font-size: 11px; }
+.habit-stat-grid strong { font-size: 21px; }
+.habit-stat-grid strong small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.habit-recent { margin-top: 18px; }
+.habit-recent h3 { margin: 0; font-size: 13px; }
+.habit-recent p { color: var(--muted); font-size: 12px; }
+.habit-recent-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.habit-recent-grid span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); font-size: 11px; }
+.habit-dialog { width: min(500px, calc(100vw - 30px)); }
+.habit-dialog form { display: grid; gap: 13px; }
+.habit-dialog h2 { margin: 0; font-size: 19px; }
+.habit-dialog label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
+.habit-dialog input, .habit-dialog select { width: 100%; min-height: 38px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--canvas); font: inherit; }
+.habit-dialog fieldset { margin: 0; padding: 9px 10px 10px; border: 1px solid var(--line); border-radius: 7px; }
+.habit-dialog legend { padding: 0 4px; color: var(--muted); font-size: 12px; }
+.habit-icon-options, .habit-color-options, .habit-day-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.habit-icon-options button, .habit-day-options button { width: 34px; height: 32px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); cursor: pointer; }
+.habit-icon-options button.selected, .habit-day-options button.selected { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.habit-color-options button { width: 24px; height: 24px; border: 2px solid var(--surface); border-radius: 50%; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.habit-color-options button.selected { box-shadow: 0 0 0 2px var(--accent); }
+.form-success { color: var(--accent); font-size: 13px; }
+@media (max-width: 900px) {
+  .habits-layout { grid-template-columns: minmax(0, 1fr); }
+  .habit-detail { position: static; }
+  .habit-card { grid-template-columns: minmax(0, 1fr) auto; }
+  .habit-card-actions { grid-column: 1 / -1; justify-content: flex-end; }
+}
+@media (max-width: 560px) {
+  .habit-week { padding: 10px; }
+  .habit-week-days { gap: 2px; }
+  .habit-week-day { min-height: 62px; padding: 6px 2px; font-size: 11px; }
+  .habit-card { grid-template-columns: minmax(0, 1fr); }
+  .habit-week-checks { justify-content: space-between; }
+  .habit-card-actions { grid-column: auto; }
+  .habit-stat-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 640px) {
   .focus-duration-settings { align-items: center; }
   .focus-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

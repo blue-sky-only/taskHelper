@@ -19,6 +19,7 @@ import type {
 } from '../../shared/api'
 import { getCountdownDateState } from '../../shared/countdown-date'
 import FocusPage from './FocusPage'
+import HabitsPage from './HabitsPage'
 
 type View = 'list' | 'calendar' | 'quadrants' | 'countdowns' | 'focus' | 'habits' | 'archive' | 'notifications' | 'tags' | 'settings'
 type ArchiveKind = 'temporary' | 'attachment'
@@ -1770,6 +1771,7 @@ function App(): React.JSX.Element {
           </section>
         )}
         {!loading && view === 'focus' && <FocusPage api={api} />}
+        {!loading && view === 'habits' && <HabitsPage api={api} />}
         {!loading && view === 'quadrants' && (
           <section className="global-page quadrants-page">
             <header className="page-header quadrants-header">

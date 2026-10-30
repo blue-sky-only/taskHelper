@@ -134,6 +134,40 @@ export interface FocusStats {
   totalMinutes: number
 }
 
+export type HabitTimeSlot = 'morning' | 'afternoon' | 'evening' | 'other'
+export type HabitIcon = '📚' | '🏃' | '🧘' | '💧' | '✍️' | '🎨' | '💪' | '🌱' | '🎵' | '💤' | '☀️' | '⭐'
+export type HabitColor = '#368A82' | '#C64C4C' | '#A85F18' | '#5864B3' | '#76549A' | '#2E7293' | '#4E7D4A'
+
+export interface HabitInput {
+  name: string
+  icon: HabitIcon
+  color: HabitColor
+  daysOfWeek: number[]
+  timeSlot: HabitTimeSlot
+}
+
+export interface Habit extends HabitInput {
+  id: string
+  archivedAt: string | null
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface HabitCheckIn {
+  id: string
+  habitId: string
+  date: string
+  createdAt: string
+}
+
+export interface HabitStats {
+  currentStreak: number
+  bestStreak: number
+  totalCheckIns: number
+  recentCheckIns: string[]
+}
+
 export type Quadrant =
   'urgentImportant' | 'importantNotUrgent' | 'notImportantUrgent' | 'notImportantNotUrgent'
 
@@ -214,6 +248,18 @@ export interface TaskHelperApi {
     setDurations(input: FocusSettings): Promise<ApiResult<FocusSettings>>
     listSessions(input: { startDate?: string; endDate?: string }): Promise<ApiResult<FocusSession[]>>
     getStats(input: { asOfDate: string }): Promise<ApiResult<FocusStats>>
+  }
+  habits: {
+    list(input?: { includeArchived?: boolean }): Promise<ApiResult<Habit[]>>
+    create(input: HabitInput): Promise<ApiResult<Habit>>
+    update(input: HabitInput & { id: string }): Promise<ApiResult<Habit>>
+    archive(input: { id: string }): Promise<ApiResult<Habit>>
+    restore(input: { id: string }): Promise<ApiResult<Habit>>
+    delete(input: { id: string }): Promise<ApiResult<void>>
+    reorder(input: { orderedIds: string[] }): Promise<ApiResult<void>>
+    listCheckIns(input: { startDate: string; endDate: string }): Promise<ApiResult<HabitCheckIn[]>>
+    toggleCheckIn(input: { habitId: string; date: string }): Promise<ApiResult<HabitCheckIn | null>>
+    getStats(input: { habitId: string; asOfDate: string }): Promise<ApiResult<HabitStats>>
   }
   quadrants: {
     list(input?: {
@@ -382,6 +428,18 @@ export function createTaskHelperApi(
       setDurations: (input) => invoke('focus:set-durations', input) as Promise<ApiResult<FocusSettings>>,
       listSessions: (input) => invoke('focus:list-sessions', input) as Promise<ApiResult<FocusSession[]>>,
       getStats: (input) => invoke('focus:get-stats', input) as Promise<ApiResult<FocusStats>>
+    },
+    habits: {
+      list: (input = {}) => invoke('habits:list', input) as Promise<ApiResult<Habit[]>>,
+      create: (input) => invoke('habits:create', input) as Promise<ApiResult<Habit>>,
+      update: (input) => invoke('habits:update', input) as Promise<ApiResult<Habit>>,
+      archive: (input) => invoke('habits:archive', input) as Promise<ApiResult<Habit>>,
+      restore: (input) => invoke('habits:restore', input) as Promise<ApiResult<Habit>>,
+      delete: (input) => invoke('habits:delete', input) as Promise<ApiResult<void>>,
+      reorder: (input) => invoke('habits:reorder', input) as Promise<ApiResult<void>>,
+      listCheckIns: (input) => invoke('habits:list-check-ins', input) as Promise<ApiResult<HabitCheckIn[]>>,
+      toggleCheckIn: (input) => invoke('habits:toggle-check-in', input) as Promise<ApiResult<HabitCheckIn | null>>,
+      getStats: (input) => invoke('habits:get-stats', input) as Promise<ApiResult<HabitStats>>
     },
     quadrants: {
       list: (input) => invoke('quadrants:list', input) as Promise<ApiResult<QuadrantEntry[]>>,

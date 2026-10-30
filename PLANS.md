@@ -21,7 +21,7 @@
 | P10    | 全局日历          | 已完成                    | 汇总所有分组临时事项与附件任务；日、周、月、年、日程、多日（5 天）、多周（2 周）七种视图及导航已通过自动化和 Electron 页面验证，已完成任务（包括已归档附件任务）置灰。首阶段与扩展实施记录见 [`docs/superpowers/plans/2026-10-28-month-calendar.md`](docs/superpowers/plans/2026-10-28-month-calendar.md) 和 [`docs/superpowers/plans/2026-10-28-calendar-full-views.md`](docs/superpowers/plans/2026-10-28-calendar-full-views.md)。 |
 | P11    | 倒数日            | 已完成（macOS）           | SQLite v7、类型化 API、一次性/每年日期计算（含闰日）、五种内置卡片主题、事件增改删、拖放/键盘持久排序和真实 Electron 页面验收；规则见 [`docs/superpowers/specs/2026-10-30-countdown-focus-habits-design.md`](docs/superpowers/specs/2026-10-30-countdown-focus-habits-design.md)。 |
 | P12    | 番茄专注          | 已完成                    | SQLite v8 与主进程持久计时、三类任务关联、25/5 时长、恢复与结算、统计和历史已实现；macOS Electron 页面已验证开始、暂停、继续、结束和短时会话规则。 |
-| P13    | 习惯打卡          | 待做                      | 每天/指定星期计划、七日打卡、历史补打、连续次数、统计及归档恢复；遵守本地日期规则。 |
+| P13    | 习惯打卡          | 已完成（macOS）           | SQLite v9、本地日期打卡、计划日连续统计、七日导航、历史补打/撤销、归档/恢复、确认删除及卡片拖放/键盘排序；macOS Electron 页面验收通过。 |
 
 ## 类型化 API 契约
 

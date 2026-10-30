@@ -309,5 +309,39 @@ export function createAppDatabase(filename: string): Database.Database {
     })()
   }
 
+  const habitMigration = database
+    .prepare('SELECT version FROM schema_migrations WHERE version = 9')
+    .get()
+  if (!habitMigration) {
+    database.transaction(() => {
+      database.exec(`
+        CREATE TABLE habits (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          icon TEXT NOT NULL,
+          color TEXT NOT NULL,
+          days_of_week TEXT NOT NULL,
+          time_slot TEXT NOT NULL CHECK (time_slot IN ('morning', 'afternoon', 'evening', 'other')),
+          archived_at TEXT,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE habit_check_ins (
+          id TEXT PRIMARY KEY,
+          habit_id TEXT NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+          date TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE(habit_id, date)
+        );
+        CREATE INDEX habit_check_ins_date_idx ON habit_check_ins(date, habit_id);
+        CREATE INDEX habits_active_order_idx ON habits(archived_at, time_slot, sort_order);
+      `)
+      database
+        .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (9, ?)')
+        .run(new Date().toISOString())
+    })()
+  }
+
   return database
 }

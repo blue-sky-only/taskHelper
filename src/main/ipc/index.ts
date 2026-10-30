@@ -6,6 +6,7 @@ import { createArchiveService } from '../archives'
 import { createCalendarService } from '../calendar'
 import { createCountdownService } from '../countdowns'
 import { createFocusService } from '../focus'
+import { createHabitService } from '../habits'
 import { createQuadrantService } from '../quadrants'
 import { createAttachmentWorkflow } from '../attachment-workflow'
 import { createAttachmentStorageService } from '../attachment-storage'
@@ -41,6 +42,7 @@ export function registerTaskHelperIpcHandlers(
   const items = createTemporaryItemService(database)
   const countdowns = createCountdownService(database)
   const focus = createFocusService(database)
+  const habits = createHabitService(database)
   const calendar = createCalendarService(database)
   const quadrants = createQuadrantService(database)
   const archives = createArchiveService(database)
@@ -85,6 +87,16 @@ export function registerTaskHelperIpcHandlers(
   ipcMain.handle('focus:set-durations', (_event, input) => focus.setDurations(input ?? {}))
   ipcMain.handle('focus:list-sessions', (_event, input) => focus.listSessions(input ?? {}))
   ipcMain.handle('focus:get-stats', (_event, input) => focus.getStats(input ?? {}))
+  ipcMain.handle('habits:list', (_event, input) => habits.list(input ?? {}))
+  ipcMain.handle('habits:create', (_event, input) => habits.create(input ?? {}))
+  ipcMain.handle('habits:update', (_event, input) => habits.update(input ?? {}))
+  ipcMain.handle('habits:archive', (_event, input) => habits.archive(input ?? {}))
+  ipcMain.handle('habits:restore', (_event, input) => habits.restore(input ?? {}))
+  ipcMain.handle('habits:delete', (_event, input) => habits.delete(input ?? {}))
+  ipcMain.handle('habits:reorder', (_event, input) => habits.reorder(input ?? {}))
+  ipcMain.handle('habits:list-check-ins', (_event, input) => habits.listCheckIns(input ?? {}))
+  ipcMain.handle('habits:toggle-check-in', (_event, input) => habits.toggleCheckIn(input ?? {}))
+  ipcMain.handle('habits:get-stats', (_event, input) => habits.getStats(input ?? {}))
   ipcMain.handle('calendar:list', (_event, input) =>
     calendar.list((input ?? {}) as { startAt: string; endAt: string })
   )
