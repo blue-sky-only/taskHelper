@@ -339,11 +339,15 @@ export function registerTaskHelperIpcHandlers(
     }
   })
   ipcMain.handle('files:remove', async (_event, input) => {
-    const attachment = await attachmentStorage.get((input ?? {}) as { id: string })
-    if (!attachment.ok) return attachment
     const removed = await attachmentStorage.remove((input ?? {}) as { id: string })
     if (!removed.ok) return removed
-    return syncTaskMarkdown(removed, attachment.data.taskId)
+    const generated = await taskMarkdown.write({ taskId: removed.data.taskId })
+    if (!generated.ok) {
+      console.error(
+        `资料索引已删除，但附件任务 ${removed.data.taskId} 的任务说明文件更新失败：${generated.error.message}`
+      )
+    }
+    return { ok: true, data: undefined }
   })
   ipcMain.handle('files:preview-image', (_event, input) =>
     attachmentStorage.previewImage((input ?? {}) as { id: string })

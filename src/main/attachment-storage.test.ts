@@ -217,7 +217,7 @@ describe('附件资料文件服务', () => {
       .get(taskId) as { folder_path: string }
     const storedPath = join(taskFolder.folder_path, attachment.relativePath)
 
-    expect(await storage.remove({ id: attachment.id })).toEqual({ ok: true, data: undefined })
+    expect(await storage.remove({ id: attachment.id })).toEqual({ ok: true, data: { taskId } })
     expect(storage.list({ taskId })).toEqual({ ok: true, data: [] })
     expect(() => readFileSync(storedPath)).toThrow()
     expect(readFileSync(source, 'utf8')).toBe('原始内容')
@@ -225,6 +225,28 @@ describe('附件资料文件服务', () => {
       ok: false,
       error: { code: 'NOT_FOUND' }
     })
+    database.close()
+  })
+
+  it('资料副本已丢失时仍可删除资料索引', async () => {
+    const { database, groupId, rootPath, storage } = fixture()
+    await storage.setRootDirectory({ path: rootPath })
+    const taskId = await createTask(database, groupId, storage, rootPath)
+    const source = join(directory!, '已丢失.txt')
+    writeFileSync(source, '原始内容')
+    const added = await storage.addFilesToTask({ taskId, paths: [source] })
+    if (!added.ok) throw new Error('资料应复制成功')
+    const attachment = added.data.added[0]
+    const taskFolder = database
+      .prepare('SELECT folder_path FROM attachment_tasks WHERE id = ?')
+      .get(taskId) as { folder_path: string }
+    rmSync(join(taskFolder.folder_path, attachment.relativePath))
+
+    expect(await storage.remove({ id: attachment.id })).toEqual({
+      ok: true,
+      data: { taskId }
+    })
+    expect(storage.list({ taskId })).toEqual({ ok: true, data: [] })
     database.close()
   })
 })

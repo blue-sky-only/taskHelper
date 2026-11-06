@@ -16,7 +16,7 @@ export interface AttachmentStorageService {
   discardEmptyTaskDirectory(input: { folderPath: string }): Promise<void>
   list(input: { taskId: string }): Result<Attachment[]>
   get(input: { id: string }): Promise<Result<Attachment & { absolutePath: string }>>
-  remove(input: { id: string }): Promise<Result<void>>
+  remove(input: { id: string }): Promise<Result<{ taskId: string }>>
   previewImage(input: { id: string }): Promise<Result<{ dataUrl: string }>>
   addFilesToTask(input: {
     taskId: string
@@ -238,16 +238,24 @@ export function createAttachmentStorageService(
       }
     },
 
-    async remove(input): Promise<Result<void>> {
+    async remove(input): Promise<Result<{ taskId: string }>> {
+      if (typeof input?.id !== 'string' || !input.id.trim())
+        return failure('VALIDATION', '请选择一个资料文件。')
+      const row = database
+        .prepare('SELECT id, task_id FROM attachments WHERE id = ?')
+        .get(input.id) as { id: string; task_id: string } | undefined
+      if (!row) return failure('NOT_FOUND', '找不到这个资料文件。')
+
       const attachment = await this.get(input)
-      if (!attachment.ok) return failure(attachment.error.code, attachment.error.message)
-      try {
-        await rm(attachment.data.absolutePath)
-      } catch {
-        return failure('INTERNAL', '无法删除资料副本，请检查任务文件夹权限。')
+      if (attachment.ok) {
+        try {
+          await rm(attachment.data.absolutePath)
+        } catch {
+          // 删除资料索引是用户的明确操作；即使副本已不可访问，也继续清理索引。
+        }
       }
-      database.prepare('DELETE FROM attachments WHERE id = ?').run(attachment.data.id)
-      return { ok: true, data: undefined }
+      database.prepare('DELETE FROM attachments WHERE id = ?').run(row.id)
+      return { ok: true, data: { taskId: row.task_id } }
     },
 
     async previewImage(input): Promise<Result<{ dataUrl: string }>> {

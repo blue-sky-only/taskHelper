@@ -36,12 +36,16 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     })
 
     const created = await api.countdowns.create({
-      title: '生日', targetDate: '2026-12-01', yearly: true, style: 'ocean'
+      title: '生日',
+      targetDate: '2026-12-01',
+      yearly: true,
+      style: 'ocean'
     })
     if (!created.ok) throw new Error('有效倒数日应创建成功')
     expect(await api.countdowns.list()).toMatchObject({ ok: true, data: [{ title: '生日' }] })
     expect(await api.countdowns.reorder({ orderedIds: [created.data.id] })).toEqual({
-      ok: true, data: undefined
+      ok: true,
+      data: undefined
     })
   })
 
@@ -60,17 +64,21 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     })
 
     expect(await api.focus.getState()).toMatchObject({
-      ok: true, data: { settings: { focusMinutes: 25, breakMinutes: 5 }, active: null }
+      ok: true,
+      data: { settings: { focusMinutes: 25, breakMinutes: 5 }, active: null }
     })
     expect(await api.focus.setDurations({ focusMinutes: 30, breakMinutes: 10 })).toEqual({
-      ok: true, data: { focusMinutes: 30, breakMinutes: 10 }
+      ok: true,
+      data: { focusMinutes: 30, breakMinutes: 10 }
     })
   })
 
   it('通过统一 IPC 创建习惯并记录本地日期打卡', async () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {
-      handle(channel: string, handler: (...args: unknown[]) => unknown): void { handlers.set(channel, handler) }
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
     } as unknown as Pick<IpcMain, 'handle'>
     registerTaskHelperIpcHandlers(ipcMain, database)
     const api = createTaskHelperApi(async (channel, ...args) => {
@@ -78,10 +86,20 @@ describe('TaskHelper preload 与主进程业务接口', () => {
       if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
       return handler({}, ...args)
     })
-    const created = await api.habits.create({ name: '阅读', icon: '📚', color: '#368A82', daysOfWeek: [0, 1, 2, 3, 4, 5, 6], timeSlot: 'evening' })
+    const created = await api.habits.create({
+      name: '阅读',
+      icon: '📚',
+      color: '#368A82',
+      daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+      timeSlot: 'evening'
+    })
     if (!created.ok) throw new Error('习惯应创建成功')
-    expect(await api.habits.toggleCheckIn({ habitId: created.data.id, date: '2026-10-30' })).toMatchObject({ ok: true, data: { date: '2026-10-30' } })
-    expect(await api.habits.listCheckIns({ startDate: '2026-10-30', endDate: '2026-10-31' })).toMatchObject({ ok: true, data: [{ habitId: created.data.id }] })
+    expect(
+      await api.habits.toggleCheckIn({ habitId: created.data.id, date: '2026-10-30' })
+    ).toMatchObject({ ok: true, data: { date: '2026-10-30' } })
+    expect(
+      await api.habits.listCheckIns({ startDate: '2026-10-30', endDate: '2026-10-31' })
+    ).toMatchObject({ ok: true, data: [{ habitId: created.data.id }] })
   })
 
   it('注册统一四象限查询、象限更新和跨类型标签接口', () => {
@@ -532,6 +550,41 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     expect(readFileSync(join(task.data.folderPath, '任务说明.md'), 'utf8')).not.toContain(
       '客户要求.jpg'
     )
+
+    const missingSource = join(temporaryDirectory, '之后丢失.txt')
+    writeFileSync(missingSource, '原始内容')
+    const missingImport = await api.files.addPathsToTask({
+      taskId: task.data.id,
+      paths: [missingSource]
+    })
+    if (!missingImport.ok) throw new Error('第二份资料应复制成功')
+    const missingAttachment = missingImport.data.added[0]
+    rmSync(join(task.data.folderPath, missingAttachment.relativePath))
+
+    expect(await api.files.remove({ id: missingAttachment.id })).toEqual({
+      ok: true,
+      data: undefined
+    })
+    expect(await api.files.list({ taskId: task.data.id })).toEqual({ ok: true, data: [] })
+    expect(readFileSync(join(task.data.folderPath, '任务说明.md'), 'utf8')).not.toContain(
+      '之后丢失.txt'
+    )
+
+    const inaccessibleSource = join(temporaryDirectory, '目录不可用.txt')
+    writeFileSync(inaccessibleSource, '原始内容')
+    const inaccessibleImport = await api.files.addPathsToTask({
+      taskId: task.data.id,
+      paths: [inaccessibleSource]
+    })
+    if (!inaccessibleImport.ok) throw new Error('第三份资料应复制成功')
+    const inaccessibleAttachment = inaccessibleImport.data.added[0]
+    rmSync(task.data.folderPath, { recursive: true })
+
+    expect(await api.files.remove({ id: inaccessibleAttachment.id })).toEqual({
+      ok: true,
+      data: undefined
+    })
+    expect(await api.files.list({ taskId: task.data.id })).toEqual({ ok: true, data: [] })
   })
 
   it('通过 preload 接收拖放文件路径并同步附件任务说明', async () => {
