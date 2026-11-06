@@ -643,6 +643,7 @@ describe('TaskHelper 主界面', () => {
     render(<App />)
     await user.click(await screen.findByRole('button', { name: '日历' }))
     await user.selectOptions(await screen.findByRole('combobox', { name: '日历视图' }), 'agenda')
+    await user.click(screen.getByRole('button', { name: '上个月' }))
 
     const entry = await screen.findByRole('button', {
       name: `已完成，${group.name}，${item.title}`
@@ -692,6 +693,7 @@ describe('TaskHelper 主界面', () => {
     )
     render(<App />)
     await user.click(await screen.findByRole('button', { name: '日历' }))
+    await user.click(screen.getByRole('button', { name: '上个月' }))
 
     const completedItem = await screen.findByRole('button', {
       name: `已完成，${group.name}，${item.title}`
@@ -800,6 +802,7 @@ describe('TaskHelper 主界面', () => {
     api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
     render(<App />)
     await user.click(await screen.findByRole('button', { name: '日历' }))
+    await user.click(screen.getByRole('button', { name: '上个月' }))
     await user.click(await screen.findByRole('button', { name: `${group.name}，${item.title}` }))
 
     expect(await screen.findByRole('dialog', { name: '编辑事项' })).toBeTruthy()
@@ -832,6 +835,7 @@ describe('TaskHelper 主界面', () => {
     }))
     render(<App />)
     await user.click(await screen.findByRole('button', { name: '日历' }))
+    await user.click(screen.getByRole('button', { name: '上个月' }))
 
     const calendarEntry = await screen.findByRole('button', {
       name: `${group.name}，${longTitle}`
@@ -868,6 +872,7 @@ describe('TaskHelper 主界面', () => {
     api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
     render(<App />)
     await user.click(await screen.findByRole('button', { name: '日历' }))
+    await user.click(screen.getByRole('button', { name: '上个月' }))
 
     const monthEntry = await screen.findByRole('button', {
       name: `已完成，子任务，${group.name}，${attachmentTask.title}，准备材料`
@@ -881,6 +886,9 @@ describe('TaskHelper 主界面', () => {
     )
 
     await user.selectOptions(await screen.findByRole('combobox', { name: '日历视图' }), 'week')
+    for (let week = 0; week < 4; week += 1) {
+      await user.click(screen.getByRole('button', { name: '下一周' }))
+    }
     const weekEntry = await screen.findByRole('button', {
       name: `已完成，子任务，${group.name}，${attachmentTask.title}，准备材料`
     })
