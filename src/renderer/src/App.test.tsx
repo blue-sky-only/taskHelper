@@ -1163,6 +1163,84 @@ describe('TaskHelper 主界面', () => {
     expect(screen.queryByText(/系统设置.*通知/)).toBeNull()
   })
 
+  it('附件根目录不可用时可在保留表单内容的情况下重新选择并继续创建', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    api.settings.get = vi.fn(async () => ({
+      ok: true as const,
+      data: {
+        launchAtLogin: false,
+        lastSelectedGroupId: null,
+        attachmentRootDirectory: '/Volumes/旧磁盘/资料',
+        theme: 'system' as const
+      }
+    }))
+    api.files.chooseRootDirectory = vi.fn(async () => ({
+      ok: true as const,
+      data: {
+        launchAtLogin: false,
+        lastSelectedGroupId: null,
+        attachmentRootDirectory: '/Users/demo/Documents/TaskHelper资料',
+        theme: 'system' as const
+      }
+    }))
+    api.attachmentTasks.create = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false as const,
+        error: { code: 'NOT_FOUND', message: '附件根目录不可用，请重新选择。' }
+      })
+      .mockResolvedValueOnce({ ok: true as const, data: attachmentTask })
+
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '新建附件任务' }))
+    const dialog = await screen.findByRole('dialog', { name: '新建附件任务' })
+    await user.type(within(dialog).getByLabelText('任务名称'), '重新选择后继续')
+    await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-11-10T09:00')
+    await user.click(within(dialog).getByRole('button', { name: '保存任务' }))
+
+    await user.click(await within(dialog).findByRole('button', { name: '重新选择资料目录' }))
+    expect(api.files.chooseRootDirectory).toHaveBeenCalledTimes(1)
+    expect(within(dialog).getByLabelText('任务名称')).toHaveProperty('value', '重新选择后继续')
+    await user.click(within(dialog).getByRole('button', { name: '保存任务' }))
+
+    await waitFor(() => expect(api.attachmentTasks.create).toHaveBeenCalledTimes(2))
+    expect(
+      await screen.findByRole('button', { name: `打开附件任务：${attachmentTask.title}` })
+    ).toBeTruthy()
+  })
+
+  it('设置页显示资料目录并允许更换目录', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+    api.settings.get = vi.fn(async () => ({
+      ok: true as const,
+      data: {
+        launchAtLogin: false,
+        lastSelectedGroupId: null,
+        attachmentRootDirectory: '/Volumes/旧磁盘/资料',
+        theme: 'system' as const
+      }
+    }))
+    api.files.chooseRootDirectory = vi.fn(async () => ({
+      ok: true as const,
+      data: {
+        launchAtLogin: false,
+        lastSelectedGroupId: null,
+        attachmentRootDirectory: '/Users/demo/Documents/TaskHelper资料',
+        theme: 'system' as const
+      }
+    }))
+
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /设置/ }))
+    expect(screen.getByText('/Volumes/旧磁盘/资料')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '更改资料目录' }))
+
+    expect(await screen.findByText('/Users/demo/Documents/TaskHelper资料')).toBeTruthy()
+    expect(api.files.chooseRootDirectory).toHaveBeenCalledTimes(1)
+  })
+
   it('创建附件任务时可选择已有全局标签并保存关联', async () => {
     const user = userEvent.setup()
     const { api, group, attachmentTask, tag } = makeApi()

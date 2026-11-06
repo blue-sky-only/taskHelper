@@ -265,6 +265,7 @@ function App(): React.JSX.Element {
   const [view, setView] = useState<View>('list')
   const [dialog, setDialog] = useState<Dialog>(null)
   const [reminderEnabled, setReminderEnabled] = useState(false)
+  const [attachmentRootUnavailable, setAttachmentRootUnavailable] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [focusItemId, setFocusItemId] = useState<string | null>(null)
@@ -972,16 +973,7 @@ function App(): React.JSX.Element {
   }): Promise<void> {
     setError('')
     if (!settings.attachmentRootDirectory) {
-      const result = await api.files.chooseRootDirectory()
-      if (!result.ok) {
-        setError(result.error.message)
-        return
-      }
-      setSettings(result.data)
-      if (!result.data.attachmentRootDirectory) {
-        setError('创建附件任务前，请先选择资料目录。')
-        return
-      }
+      if (!(await chooseAttachmentRootDirectory())) return
     }
     const tags = await api.tags.list()
     if (!tags.ok) {
@@ -998,6 +990,22 @@ function App(): React.JSX.Element {
     setPendingAttachmentFiles(input?.files ?? [])
     setPendingAttachmentPaths(input?.paths ?? [])
     setDialog({ kind: 'attachment-task', initialTitle: input?.initialTitle })
+  }
+
+  async function chooseAttachmentRootDirectory(): Promise<boolean> {
+    const result = await api.files.chooseRootDirectory()
+    if (!result.ok) {
+      setError(result.error.message)
+      return false
+    }
+    setSettings(result.data)
+    if (!result.data.attachmentRootDirectory) {
+      setError('创建附件任务前，请先选择资料目录。')
+      return false
+    }
+    setAttachmentRootUnavailable(false)
+    setError('')
+    return true
   }
 
   async function handleFilePasteShortcut(
@@ -1180,6 +1188,9 @@ function App(): React.JSX.Element {
         ? await api.attachmentTasks.update({ id: dialog.task.id, ...input })
         : await api.attachmentTasks.create({ groupId: selectedGroup.id, ...input })
     if (!result.ok) {
+      setAttachmentRootUnavailable(
+        result.error.code === 'NOT_FOUND' && result.error.message.includes('附件根目录')
+      )
       setError(result.error.message)
       return
     }
@@ -3070,6 +3081,20 @@ function App(): React.JSX.Element {
                 <option value="dark">深色</option>
               </select>
             </div>
+            <div className="settings-row">
+              <div>
+                <h2>附件资料目录</h2>
+                <p>{settings.attachmentRootDirectory ?? '尚未选择资料目录'}</p>
+                <p>更改后仅用于新建任务，已有任务文件夹不会移动。</p>
+              </div>
+              <button
+                type="button"
+                className="quiet-button"
+                onClick={() => void chooseAttachmentRootDirectory()}
+              >
+                更改资料目录
+              </button>
+            </div>
             <div className="settings-note">
               提醒到期后仅显示在 TaskHelper 的“通知”列表中，不发送系统通知。
             </div>
@@ -3537,9 +3562,22 @@ function App(): React.JSX.Element {
                 </label>
               )}
               {error && (
-                <p className="form-error" role="alert">
-                  {error}
-                </p>
+                <div className="form-error" role="alert">
+                  <p>{error}</p>
+                  {attachmentRootUnavailable && (
+                    <button
+                      type="button"
+                      className="quiet-button"
+                      onClick={async () => {
+                        if (await chooseAttachmentRootDirectory()) {
+                          setError('资料目录已更新，请再次保存任务。')
+                        }
+                      }}
+                    >
+                      重新选择资料目录
+                    </button>
+                  )}
+                </div>
               )}
               <div className="dialog-actions">
                 <button
