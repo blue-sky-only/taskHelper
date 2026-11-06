@@ -17,6 +17,7 @@ import { registerTaskHelperIpcHandlers } from './ipc'
 import { createReminderScheduler } from './reminders'
 import { createInAppReminderNotifier } from './in-app-reminder-notifier'
 import { registerWindowLifecycle } from './window-lifecycle'
+import { setDevelopmentDockIcon } from './dock-icon'
 
 let database: ReturnType<typeof createAppDatabase> | undefined
 let reminderScheduler: ReturnType<typeof createReminderScheduler> | undefined
@@ -56,6 +57,7 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
+  setDevelopmentDockIcon(process.platform, is.dev, app.dock, nativeImage.createFromPath(icon))
   if (is.dev) {
     void import('electron-debug').then(({ default: electronDebug }) => electronDebug())
   }
