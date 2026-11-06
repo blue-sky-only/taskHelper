@@ -207,6 +207,13 @@ function moveBy<T>(values: T[], index: number, offset: -1 | 1): T[] {
   return next
 }
 
+function unfinishedFirst<T extends { completedAt: string | null }>(values: T[]): T[] {
+  return [
+    ...values.filter((value) => !value.completedAt),
+    ...values.filter((value) => value.completedAt)
+  ]
+}
+
 function App(): React.JSX.Element {
   const api = window.taskHelper
   const workspaceRef = useRef<HTMLElement>(null)
@@ -655,7 +662,8 @@ function App(): React.JSX.Element {
     }
   }, [view, api, archiveGroupId, archiveKind, loadAttachmentArchives])
 
-  const orderedItems = items
+  const orderedItems = unfinishedFirst(items)
+  const orderedAttachmentTasks = unfinishedFirst(attachmentTasks)
 
   async function saveGroupsOrder(next: Group[]): Promise<void> {
     const result = await api.groups.reorder({ orderedIds: next.map(({ id }) => id) })
@@ -2321,6 +2329,14 @@ function App(): React.JSX.Element {
                           )
                             return
                           event.preventDefault()
+                          const sourceItem = orderedItems.find(
+                            ({ id }) => id === event.dataTransfer.getData('text/plain')
+                          )
+                          if (
+                            !sourceItem ||
+                            Boolean(sourceItem.completedAt) !== Boolean(item.completedAt)
+                          )
+                            return
                           void saveItemsOrder(
                             moveBefore(
                               orderedItems,
@@ -2374,7 +2390,11 @@ function App(): React.JSX.Element {
                           <button
                             className="order-button"
                             aria-label={`上移事项：${item.title}`}
-                            disabled={index === 0}
+                            disabled={
+                              index === 0 ||
+                              Boolean(item.completedAt) !==
+                                Boolean(orderedItems[index - 1]?.completedAt)
+                            }
                             onClick={() => void saveItemsOrder(moveBy(orderedItems, index, -1))}
                           >
                             ↑
@@ -2382,7 +2402,11 @@ function App(): React.JSX.Element {
                           <button
                             className="order-button"
                             aria-label={`下移事项：${item.title}`}
-                            disabled={index === orderedItems.length - 1}
+                            disabled={
+                              index === orderedItems.length - 1 ||
+                              Boolean(item.completedAt) !==
+                                Boolean(orderedItems[index + 1]?.completedAt)
+                            }
                             onClick={() => void saveItemsOrder(moveBy(orderedItems, index, 1))}
                           >
                             ↓
@@ -2424,7 +2448,7 @@ function App(): React.JSX.Element {
                   </div>
                 ) : (
                   <ul className="attachment-task-list">
-                    {attachmentTasks.map((task, index) => (
+                    {orderedAttachmentTasks.map((task, index) => (
                       <li
                         className={`attachment-task-row ${task.completedAt ? 'is-complete' : ''} ${isOverdue(task.dueAt, task.completedAt) ? 'is-overdue' : ''}`}
                         key={task.id}
@@ -2439,9 +2463,17 @@ function App(): React.JSX.Element {
                           )
                             return
                           event.preventDefault()
+                          const sourceTask = orderedAttachmentTasks.find(
+                            ({ id }) => id === event.dataTransfer.getData('text/plain')
+                          )
+                          if (
+                            !sourceTask ||
+                            Boolean(sourceTask.completedAt) !== Boolean(task.completedAt)
+                          )
+                            return
                           void saveAttachmentTasksOrder(
                             moveBefore(
-                              attachmentTasks,
+                              orderedAttachmentTasks,
                               event.dataTransfer.getData('text/plain'),
                               task.id
                             )
@@ -2494,9 +2526,13 @@ function App(): React.JSX.Element {
                           <button
                             className="order-button"
                             aria-label={`上移附件任务：${task.title}`}
-                            disabled={index === 0}
+                            disabled={
+                              index === 0 ||
+                              Boolean(task.completedAt) !==
+                                Boolean(orderedAttachmentTasks[index - 1]?.completedAt)
+                            }
                             onClick={() =>
-                              void saveAttachmentTasksOrder(moveBy(attachmentTasks, index, -1))
+                              void saveAttachmentTasksOrder(moveBy(orderedAttachmentTasks, index, -1))
                             }
                           >
                             ↑
@@ -2504,9 +2540,13 @@ function App(): React.JSX.Element {
                           <button
                             className="order-button"
                             aria-label={`下移附件任务：${task.title}`}
-                            disabled={index === attachmentTasks.length - 1}
+                            disabled={
+                              index === orderedAttachmentTasks.length - 1 ||
+                              Boolean(task.completedAt) !==
+                                Boolean(orderedAttachmentTasks[index + 1]?.completedAt)
+                            }
                             onClick={() =>
-                              void saveAttachmentTasksOrder(moveBy(attachmentTasks, index, 1))
+                              void saveAttachmentTasksOrder(moveBy(orderedAttachmentTasks, index, 1))
                             }
                           >
                             ↓

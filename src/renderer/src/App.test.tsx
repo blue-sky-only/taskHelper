@@ -745,6 +745,33 @@ describe('TaskHelper 主界面', () => {
     })
   })
 
+  it('工作台将未完成事项和附件任务放在各自列表上方', async () => {
+    const { api, group, item, attachmentTask } = makeApi()
+    const completedItem = { ...item, id: 'item-completed', title: '已完成事项', completedAt: group.updatedAt }
+    const pendingItem = { ...item, id: 'item-pending', title: '待办事项', completedAt: null }
+    const completedTask = { ...attachmentTask, id: 'attachment-completed', title: '已完成附件任务', completedAt: group.updatedAt }
+    const pendingTask = { ...attachmentTask, id: 'attachment-pending', title: '待办附件任务', completedAt: null }
+    api.temporaryItems.list = vi.fn(async () => ({ ok: true as const, data: [completedItem, pendingItem] }))
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [completedTask, pendingTask] }))
+
+    render(<App />)
+    await screen.findByText('待办事项')
+
+    const temporaryRows = [...document.querySelectorAll('.item-list > li')]
+    const attachmentRows = [...document.querySelectorAll('.attachment-task-list > li')]
+    expect(temporaryRows.map((row) => row.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining('待办事项'), expect.stringContaining('已完成事项')])
+    )
+    expect(temporaryRows[0].textContent).toContain('待办事项')
+    expect(temporaryRows[1].textContent).toContain('已完成事项')
+    expect(attachmentRows[0].textContent).toContain('待办附件任务')
+    expect(attachmentRows[1].textContent).toContain('已完成附件任务')
+    expect(screen.getByRole('button', { name: '上移事项：已完成事项' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: '下移事项：待办事项' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: '上移附件任务：已完成附件任务' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: '下移附件任务：待办附件任务' }).hasAttribute('disabled')).toBe(true)
+  })
+
   it('拖动分组手柄时提交新的完整顺序', async () => {
     const { api, group } = makeApi()
     const secondGroup: Group = { ...group, id: 'group-2', name: '生活' }
