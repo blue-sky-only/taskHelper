@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { setDevelopmentDockIcon } from './dock-icon'
 
-function createDock() {
+function createDock(): { icon: { source: string }; setIcon(image: { source: string }): void } {
   let currentIcon = { source: 'default' }
   return {
     get icon() {
