@@ -155,6 +155,17 @@ describe('番茄专注计时', () => {
     })
   })
 
+  it('按本机日期筛选午夜后开始的会话', () => {
+    service.setDurations({ focusMinutes: 2, breakMinutes: 5 })
+    now = new Date('2026-10-29T16:30:00.000Z')
+    service.start({})
+    now = new Date('2026-10-29T16:31:00.000Z')
+    service.finish()
+
+    expect(service.listSessions({ startDate: '2026-10-30', endDate: '2026-10-30' }))
+      .toMatchObject({ ok: true, data: [{ startedAt: '2026-10-29T16:30:00.000Z' }] })
+  })
+
   it('重启后保留暂停状态，不将关机时间计入专注时长', () => {
     const directory = mkdtempSync(join(tmpdir(), 'taskhelper-focus-paused-'))
     const filename = join(directory, 'taskhelper.sqlite')

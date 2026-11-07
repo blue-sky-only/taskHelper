@@ -139,6 +139,11 @@ function validDay(value: string): boolean {
   return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day
 }
 
+function localDayBoundary(value: string, dayOffset = 0): string {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year, month - 1, day + dayOffset).toISOString()
+}
+
 export function createFocusService(
   database: Database.Database,
   options: FocusServiceOptions = {}
@@ -394,9 +399,12 @@ export function createFocusService(
       if (input?.startDate && !validDay(input.startDate)) return failure('VALIDATION', '开始日期格式无效。')
       if (input?.endDate && !validDay(input.endDate)) return failure('VALIDATION', '结束日期格式无效。')
       const rows = database.prepare(`SELECT * FROM focus_sessions
-        WHERE (? IS NULL OR date(started_at) >= date(?)) AND (? IS NULL OR date(started_at) <= date(?))
+        WHERE (? IS NULL OR started_at >= ?) AND (? IS NULL OR started_at < ?)
         ORDER BY started_at DESC, id DESC`).all(
-        input?.startDate ?? null, input?.startDate ?? null, input?.endDate ?? null, input?.endDate ?? null
+        input?.startDate ? localDayBoundary(input.startDate) : null,
+        input?.startDate ? localDayBoundary(input.startDate) : null,
+        input?.endDate ? localDayBoundary(input.endDate, 1) : null,
+        input?.endDate ? localDayBoundary(input.endDate, 1) : null
       ) as SessionRow[]
       return { ok: true, data: rows.map(toSession) }
     },
