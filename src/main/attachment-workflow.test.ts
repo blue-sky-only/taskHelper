@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -6,6 +6,9 @@ import { createAppDatabase } from './database'
 import { createGroupService } from './groups'
 import { createAttachmentStorageService } from './attachment-storage'
 import { createAttachmentWorkflow } from './attachment-workflow'
+import { createTemporaryItemService } from './temporary-items'
+import { createTagService } from './tags'
+import { createQuadrantService } from './quadrants'
 
 describe('附件任务主进程工作流', () => {
   let directory: string | undefined
@@ -68,6 +71,154 @@ describe('附件任务主进程工作流', () => {
       ok: true,
       data: { title: '网页改版', folderPath: created.data.folderPath }
     })
+    database.close()
+  })
+
+  it('将未完成临时事项转换为附件任务并迁移标签与四象限', async () => {
+    const { database, groupId, rootPath, storage, workflow } = fixture()
+    await storage.setRootDirectory({ path: rootPath })
+    const items = createTemporaryItemService(database)
+    const tags = createTagService(database)
+    const quadrants = createQuadrantService(database)
+    const item = items.create({
+      groupId,
+      title: '研究模型',
+      dueAt: '2026-11-12T09:30:00.000Z',
+      reminderAt: '2026-11-12T08:30:00.000Z'
+    })
+    const tag = tags.create({ name: '研究', color: '#368A82' })
+    if (!item.ok || !tag.ok) throw new Error('临时事项和标签应创建成功')
+    tags.setForTarget({
+      targetType: 'temporaryItem',
+      targetId: item.data.id,
+      tagIds: [tag.data.id]
+    })
+    quadrants.set({
+      targetType: 'temporaryItem',
+      targetId: item.data.id,
+      quadrant: 'urgentImportant'
+    })
+
+    const converted = await workflow.convertTemporaryItem({
+      itemId: item.data.id,
+      title: '研究模型方案',
+      dueAt: '2026-11-13T10:00:00.000Z',
+      reminderAt: '2026-11-13T09:00:00.000Z',
+      tagIds: [tag.data.id],
+      quadrant: 'importantNotUrgent'
+    })
+
+    expect(converted).toMatchObject({
+      ok: true,
+      data: {
+        groupId,
+        title: '研究模型方案',
+        introduction: '',
+        content: '',
+        dueAt: '2026-11-13T10:00:00.000Z',
+        reminderAt: '2026-11-13T09:00:00.000Z',
+        folderPath: expect.stringContaining(rootPath)
+      }
+    })
+    expect(items.list({ groupId })).toEqual({ ok: true, data: [] })
+    if (!converted.ok) throw new Error('有效事项应转换成功')
+    expect(
+      tags.listForTarget({ targetType: 'attachmentTask', targetId: converted.data.id })
+    ).toMatchObject({
+      ok: true,
+      data: [{ id: tag.data.id }]
+    })
+    expect(quadrants.list({ groupId, targetType: 'attachmentTask' })).toMatchObject({
+      ok: true,
+      data: [{ id: converted.data.id, quadrant: 'importantNotUrgent' }]
+    })
+    database.close()
+  })
+
+  it('资料根目录未配置时转换失败并保留临时事项', async () => {
+    const { database, groupId, storage, workflow } = fixture()
+    const items = createTemporaryItemService(database)
+    const item = items.create({
+      groupId,
+      title: '整理资料',
+      dueAt: '2026-11-12T09:30:00.000Z',
+      reminderAt: null
+    })
+    if (!item.ok) throw new Error('临时事项应创建成功')
+
+    const converted = await workflow.convertTemporaryItem({
+      itemId: item.data.id,
+      title: item.data.title,
+      dueAt: item.data.dueAt,
+      reminderAt: item.data.reminderAt,
+      tagIds: [],
+      quadrant: null
+    })
+
+    expect(converted).toMatchObject({ ok: false, error: { code: 'ROOT_NOT_SET' } })
+    expect(items.list({ groupId })).toEqual({ ok: true, data: [item.data] })
+    expect(workflow.list({ groupId })).toEqual({ ok: true, data: [] })
+    await storage.setRootDirectory({ path: join(directory!, 'unused-root') })
+    database.close()
+  })
+
+  it('拒绝转换已完成的临时事项并保留原记录', async () => {
+    const { database, groupId, rootPath, storage, workflow } = fixture()
+    await storage.setRootDirectory({ path: rootPath })
+    const items = createTemporaryItemService(database)
+    const created = items.create({
+      groupId,
+      title: '已完成事项',
+      dueAt: '2026-11-12T09:30:00.000Z',
+      reminderAt: null
+    })
+    if (!created.ok) throw new Error('临时事项应创建成功')
+    const completed = items.setCompleted({ id: created.data.id, completed: true })
+    if (!completed.ok) throw new Error('临时事项应完成成功')
+
+    const converted = await workflow.convertTemporaryItem({
+      itemId: created.data.id,
+      title: created.data.title,
+      dueAt: created.data.dueAt,
+      reminderAt: null,
+      tagIds: [],
+      quadrant: null
+    })
+
+    expect(converted).toMatchObject({ ok: false, error: { code: 'NOT_READY' } })
+    expect(items.list({ groupId })).toMatchObject({
+      ok: true,
+      data: [{ completedAt: expect.any(String) }]
+    })
+    expect(workflow.list({ groupId })).toEqual({ ok: true, data: [] })
+    database.close()
+  })
+
+  it('标签迁移失败时回滚附件任务并保留原事项', async () => {
+    const { database, groupId, rootPath, storage, workflow } = fixture()
+    await storage.setRootDirectory({ path: rootPath })
+    const items = createTemporaryItemService(database)
+    const item = items.create({
+      groupId,
+      title: '保留原事项',
+      dueAt: '2026-11-12T09:30:00.000Z',
+      reminderAt: null
+    })
+    if (!item.ok) throw new Error('临时事项应创建成功')
+
+    const converted = await workflow.convertTemporaryItem({
+      itemId: item.data.id,
+      title: '无效标签的附件任务',
+      dueAt: item.data.dueAt,
+      reminderAt: null,
+      tagIds: ['missing-tag'],
+      quadrant: null
+    })
+
+    expect(converted).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } })
+    expect(items.list({ groupId })).toEqual({ ok: true, data: [item.data] })
+    expect(workflow.list({ groupId })).toEqual({ ok: true, data: [] })
+    expect(readdirSync(rootPath)).toEqual([])
     database.close()
   })
 

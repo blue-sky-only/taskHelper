@@ -119,6 +119,32 @@ export function registerTaskHelperIpcHandlers(
     if (result.ok) integrations.reminderScheduler?.refresh()
     return result
   })
+  ipcMain.handle('temporary-items:convert-to-attachment-task', async (_event, input) => {
+    const request = (input ?? {}) as {
+      id: string
+      title: string
+      dueAt: string
+      reminderAt: string | null
+      tagIds: string[]
+      quadrant: Parameters<typeof quadrants.set>[0]['quadrant']
+    }
+    const result = await attachmentWorkflow.convertTemporaryItem({
+      itemId: request.id,
+      title: request.title,
+      dueAt: request.dueAt,
+      reminderAt: request.reminderAt,
+      tagIds: request.tagIds,
+      quadrant: request.quadrant
+    })
+    if (!result.ok) return result
+    integrations.reminderScheduler?.refresh()
+    const markdown = await taskMarkdown.write({ taskId: result.data.id })
+    if (!markdown.ok)
+      console.error(
+        `附件任务 ${result.data.id} 已转换，但任务说明文件更新失败：${markdown.error.message}`
+      )
+    return result
+  })
   ipcMain.handle('temporary-items:delete', (_event, input) => {
     const result = items.delete((input ?? {}) as { id: string })
     if (result.ok) integrations.reminderScheduler?.refresh()

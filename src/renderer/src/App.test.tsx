@@ -94,7 +94,10 @@ function makeApi(overrides: Record<string, unknown> = {}): {
       reorder: vi.fn(async () => ({ ok: true, data: undefined })),
       listCheckIns: vi.fn(async () => ({ ok: true, data: [] })),
       toggleCheckIn: vi.fn(async () => ({ ok: true, data: null })),
-      getStats: vi.fn(async () => ({ ok: true, data: { currentStreak: 0, bestStreak: 0, totalCheckIns: 0, recentCheckIns: [] } }))
+      getStats: vi.fn(async () => ({
+        ok: true,
+        data: { currentStreak: 0, bestStreak: 0, totalCheckIns: 0, recentCheckIns: [] }
+      }))
     },
     groups: {
       list: vi.fn(async () => ({ ok: true, data: [group] })),
@@ -108,6 +111,7 @@ function makeApi(overrides: Record<string, unknown> = {}): {
       reorder: vi.fn(async () => ({ ok: true, data: undefined })),
       create: vi.fn(async () => ({ ok: true, data: item })),
       update: vi.fn(async () => ({ ok: true, data: item })),
+      convertToAttachmentTask: vi.fn(async () => ({ ok: true, data: attachmentTask })),
       delete: vi.fn(async () => ({ ok: true, data: undefined })),
       setCompleted: vi.fn(async () => ({
         ok: true,
@@ -236,13 +240,30 @@ describe('TaskHelper 主界面', () => {
 
   it('侧边栏可打开专注页面', async () => {
     const { api } = makeApi()
-    const focusState: FocusSnapshot = { settings: { focusMinutes: 25, breakMinutes: 5 }, active: null }
-    const target: FocusTaskTarget = { type: 'temporaryItem', id: 'focus-item', title: '专注事项', groupName: '工作' }
-    const session: FocusSession = {
-      id: 'session', startedAt: new Date().toISOString(), endedAt: new Date().toISOString(),
-      durationSeconds: 1500, completed: true, target
+    const focusState: FocusSnapshot = {
+      settings: { focusMinutes: 25, breakMinutes: 5 },
+      active: null
     }
-    const stats: FocusStats = { todayPomodoros: 0, todayMinutes: 0, totalPomodoros: 0, totalMinutes: 0 }
+    const target: FocusTaskTarget = {
+      type: 'temporaryItem',
+      id: 'focus-item',
+      title: '专注事项',
+      groupName: '工作'
+    }
+    const session: FocusSession = {
+      id: 'session',
+      startedAt: new Date().toISOString(),
+      endedAt: new Date().toISOString(),
+      durationSeconds: 1500,
+      completed: true,
+      target
+    }
+    const stats: FocusStats = {
+      todayPomodoros: 0,
+      todayMinutes: 0,
+      totalPomodoros: 0,
+      totalMinutes: 0
+    }
     api.focus = {
       getState: vi.fn(async () => ({ ok: true as const, data: focusState })),
       getTargets: vi.fn(async () => ({ ok: true as const, data: [target] })),
@@ -275,17 +296,29 @@ describe('TaskHelper 主界面', () => {
     await user.type(screen.getByLabelText('目标日期'), '2026-12-01')
     await user.click(screen.getByRole('button', { name: '保存倒数日' }))
 
-    expect(api.countdowns.create).toHaveBeenCalledWith(expect.objectContaining({
-      title: '生日', targetDate: '2026-12-01', yearly: false, style: 'ocean'
-    }))
+    expect(api.countdowns.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: '生日',
+        targetDate: '2026-12-01',
+        yearly: false,
+        style: 'ocean'
+      })
+    )
     expect(await screen.findByText('生日')).toBeTruthy()
   })
 
   it('支持通过卡片拖放调整顺序并写入本机排序', async () => {
     const { api } = makeApi()
     const first: Countdown = {
-      id: 'first', title: '第一个', targetDate: '2026-12-01', yearly: false, note: '', style: 'ocean',
-      sortOrder: 0, createdAt: '2026-10-30T00:00:00.000Z', updatedAt: '2026-10-30T00:00:00.000Z'
+      id: 'first',
+      title: '第一个',
+      targetDate: '2026-12-01',
+      yearly: false,
+      note: '',
+      style: 'ocean',
+      sortOrder: 0,
+      createdAt: '2026-10-30T00:00:00.000Z',
+      updatedAt: '2026-10-30T00:00:00.000Z'
     }
     const second: Countdown = { ...first, id: 'second', title: '第二个', sortOrder: 1 }
     api.countdowns.list = vi.fn(async () => ({ ok: true as const, data: [first, second] }))
@@ -300,12 +333,18 @@ describe('TaskHelper 主界面', () => {
       dropEffect: 'move'
     }
 
-    fireEvent.dragStart(screen.getByRole('button', { name: '拖动倒数日：第一个' }), { dataTransfer })
+    fireEvent.dragStart(screen.getByRole('button', { name: '拖动倒数日：第一个' }), {
+      dataTransfer
+    })
     fireEvent.dragOver(secondCard, { dataTransfer })
     fireEvent.drop(secondCard, { dataTransfer })
 
-    await waitFor(() => expect(api.countdowns.reorder).toHaveBeenCalledWith({ orderedIds: ['second', 'first'] }))
-    expect(firstCard.compareDocumentPosition(secondCard) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    await waitFor(() =>
+      expect(api.countdowns.reorder).toHaveBeenCalledWith({ orderedIds: ['second', 'first'] })
+    )
+    expect(
+      firstCard.compareDocumentPosition(secondCard) & Node.DOCUMENT_POSITION_PRECEDING
+    ).toBeTruthy()
   })
 
   it('侧边栏标签页创建的标签可供临时事项选择', async () => {
@@ -427,6 +466,82 @@ describe('TaskHelper 主界面', () => {
       targetId: 'item-1',
       tagIds: [tag.id]
     })
+  })
+
+  it('可在临时事项编辑弹窗中确认转换为附件任务', async () => {
+    const user = userEvent.setup()
+    const { api, item, attachmentTask } = makeApi()
+    api.temporaryItems.list = vi.fn(async () => ({ ok: true as const, data: [item] }))
+    api.temporaryItems.convertToAttachmentTask = vi.fn(async (input) => ({
+      ok: true as const,
+      data: {
+        ...attachmentTask,
+        title: input.title,
+        dueAt: input.dueAt,
+        reminderAt: input.reminderAt
+      }
+    }))
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: '编辑交付报告' }))
+    const editDialog = await screen.findByRole('dialog', { name: '编辑事项' })
+    const titleInput = within(editDialog).getByLabelText('事项名称')
+    await user.clear(titleInput)
+    await user.type(titleInput, '转成项目任务')
+    await user.click(within(editDialog).getByRole('button', { name: '转为附件任务' }))
+
+    const confirmation = await screen.findByRole('alertdialog', { name: '确认转换为附件任务' })
+    expect(api.temporaryItems.convertToAttachmentTask).not.toHaveBeenCalled()
+    expect(screen.getByText('交付报告')).toBeTruthy()
+    await user.click(within(confirmation).getByRole('button', { name: '确认转换' }))
+
+    await waitFor(() =>
+      expect(api.temporaryItems.convertToAttachmentTask).toHaveBeenCalledWith({
+        id: item.id,
+        title: '转成项目任务',
+        dueAt: item.dueAt,
+        reminderAt: null,
+        tagIds: [],
+        quadrant: null
+      })
+    )
+    expect(await screen.findByText('转成项目任务')).toBeTruthy()
+    expect(screen.queryByText('交付报告')).toBeNull()
+  })
+
+  it('转换时缺少资料目录可重新选择，原事项保持待转换状态', async () => {
+    const user = userEvent.setup()
+    const { api, item, attachmentTask } = makeApi()
+    api.temporaryItems.list = vi.fn(async () => ({ ok: true as const, data: [item] }))
+    api.temporaryItems.convertToAttachmentTask = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false as const,
+        error: { code: 'ROOT_NOT_SET', message: '请先选择附件根目录。' }
+      })
+      .mockResolvedValueOnce({ ok: true as const, data: attachmentTask })
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: '编辑交付报告' }))
+    await user.click(
+      within(await screen.findByRole('dialog', { name: '编辑事项' })).getByRole('button', {
+        name: '转为附件任务'
+      })
+    )
+    const confirmation = await screen.findByRole('alertdialog', { name: '确认转换为附件任务' })
+    await user.click(within(confirmation).getByRole('button', { name: '确认转换' }))
+
+    expect(
+      await within(confirmation).findByRole('button', { name: '重新选择资料目录' })
+    ).toBeTruthy()
+    expect(screen.getByText('交付报告')).toBeTruthy()
+    await user.click(within(confirmation).getByRole('button', { name: '重新选择资料目录' }))
+    expect(api.files.chooseRootDirectory).toHaveBeenCalledOnce()
+    await user.click(within(confirmation).getByRole('button', { name: '确认转换' }))
+
+    await waitFor(() => expect(api.temporaryItems.convertToAttachmentTask).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('客户提案')).toBeTruthy()
+    expect(screen.queryByText('交付报告')).toBeNull()
   })
 
   it('点击四象限临时事项卡片会打开来源事项编辑页', async () => {
@@ -747,12 +862,33 @@ describe('TaskHelper 主界面', () => {
 
   it('工作台将未完成事项和附件任务放在各自列表上方', async () => {
     const { api, group, item, attachmentTask } = makeApi()
-    const completedItem = { ...item, id: 'item-completed', title: '已完成事项', completedAt: group.updatedAt }
+    const completedItem = {
+      ...item,
+      id: 'item-completed',
+      title: '已完成事项',
+      completedAt: group.updatedAt
+    }
     const pendingItem = { ...item, id: 'item-pending', title: '待办事项', completedAt: null }
-    const completedTask = { ...attachmentTask, id: 'attachment-completed', title: '已完成附件任务', completedAt: group.updatedAt }
-    const pendingTask = { ...attachmentTask, id: 'attachment-pending', title: '待办附件任务', completedAt: null }
-    api.temporaryItems.list = vi.fn(async () => ({ ok: true as const, data: [completedItem, pendingItem] }))
-    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [completedTask, pendingTask] }))
+    const completedTask = {
+      ...attachmentTask,
+      id: 'attachment-completed',
+      title: '已完成附件任务',
+      completedAt: group.updatedAt
+    }
+    const pendingTask = {
+      ...attachmentTask,
+      id: 'attachment-pending',
+      title: '待办附件任务',
+      completedAt: null
+    }
+    api.temporaryItems.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [completedItem, pendingItem]
+    }))
+    api.attachmentTasks.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [completedTask, pendingTask]
+    }))
 
     render(<App />)
     await screen.findByText('待办事项')
@@ -760,16 +896,27 @@ describe('TaskHelper 主界面', () => {
     const temporaryRows = [...document.querySelectorAll('.item-list > li')]
     const attachmentRows = [...document.querySelectorAll('.attachment-task-list > li')]
     expect(temporaryRows.map((row) => row.textContent)).toEqual(
-      expect.arrayContaining([expect.stringContaining('待办事项'), expect.stringContaining('已完成事项')])
+      expect.arrayContaining([
+        expect.stringContaining('待办事项'),
+        expect.stringContaining('已完成事项')
+      ])
     )
     expect(temporaryRows[0].textContent).toContain('待办事项')
     expect(temporaryRows[1].textContent).toContain('已完成事项')
     expect(attachmentRows[0].textContent).toContain('待办附件任务')
     expect(attachmentRows[1].textContent).toContain('已完成附件任务')
-    expect(screen.getByRole('button', { name: '上移事项：已完成事项' }).hasAttribute('disabled')).toBe(true)
-    expect(screen.getByRole('button', { name: '下移事项：待办事项' }).hasAttribute('disabled')).toBe(true)
-    expect(screen.getByRole('button', { name: '上移附件任务：已完成附件任务' }).hasAttribute('disabled')).toBe(true)
-    expect(screen.getByRole('button', { name: '下移附件任务：待办附件任务' }).hasAttribute('disabled')).toBe(true)
+    expect(
+      screen.getByRole('button', { name: '上移事项：已完成事项' }).hasAttribute('disabled')
+    ).toBe(true)
+    expect(
+      screen.getByRole('button', { name: '下移事项：待办事项' }).hasAttribute('disabled')
+    ).toBe(true)
+    expect(
+      screen.getByRole('button', { name: '上移附件任务：已完成附件任务' }).hasAttribute('disabled')
+    ).toBe(true)
+    expect(
+      screen.getByRole('button', { name: '下移附件任务：待办附件任务' }).hasAttribute('disabled')
+    ).toBe(true)
   })
 
   it('拖动分组手柄时提交新的完整顺序', async () => {
@@ -1035,7 +1182,9 @@ describe('TaskHelper 主界面', () => {
     expect(overdueTask.className).toContain('overdue-check-offset')
     Object.defineProperty(workspace, 'scrollWidth', { configurable: true, value: 900 })
     fireEvent.scroll(workspace)
-    await waitFor(() => expect(screen.queryByRole('scrollbar', { name: '工作区横向滚动' })).toBeNull())
+    await waitFor(() =>
+      expect(screen.queryByRole('scrollbar', { name: '工作区横向滚动' })).toBeNull()
+    )
   })
 
   it('清单保持打开并越过截止时间时自动显示过期状态', async () => {
@@ -1887,6 +2036,7 @@ function makeApiTemporaryItems(item: TemporaryItem): TaskHelperApi['temporaryIte
     reorder: vi.fn(async () => ({ ok: true as const, data: undefined })),
     create: vi.fn(async () => ({ ok: true as const, data: item })),
     update: vi.fn(async () => ({ ok: true as const, data: item })),
+    convertToAttachmentTask: vi.fn(async () => ({ ok: true as const, data: {} as AttachmentTask })),
     delete: vi.fn(async () => ({ ok: true as const, data: undefined })),
     setCompleted: vi.fn(async () => ({ ok: true as const, data: item }))
   }

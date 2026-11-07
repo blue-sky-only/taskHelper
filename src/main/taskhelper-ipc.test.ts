@@ -334,6 +334,76 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     })
   })
 
+  it('通过类型化 preload 和 IPC 将临时事项直接转换为附件任务', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
+    } as unknown as Pick<IpcMain, 'handle'>
+    temporaryDirectory = mkdtempSync(join(tmpdir(), 'taskhelper-conversion-ipc-'))
+    const rootPath = join(temporaryDirectory, '附件')
+    mkdirSync(rootPath)
+    registerTaskHelperIpcHandlers(ipcMain, database, {
+      attachmentFiles: {
+        chooseRootDirectory: async () => rootPath,
+        chooseFiles: async () => [],
+        openPath: async () => '',
+        showItemInFolder: () => undefined
+      }
+    })
+    const api = createTaskHelperApi(async (channel, ...args) => {
+      const handler = handlers.get(channel)
+      if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
+      return handler({}, ...args)
+    })
+    const group = await api.groups.create({ name: '转换测试' })
+    if (!group.ok) throw new Error('分组应创建成功')
+    await api.files.chooseRootDirectory()
+    const item = await api.temporaryItems.create({
+      groupId: group.data.id,
+      title: '临时标题',
+      dueAt: '2026-11-12T09:30:00.000Z',
+      reminderAt: null
+    })
+    const tag = await api.tags.create({ name: '整理', color: '#368A82' })
+    if (!item.ok || !tag.ok) throw new Error('临时事项和标签应创建成功')
+
+    const converted = await api.temporaryItems.convertToAttachmentTask({
+      id: item.data.id,
+      title: '转换后的标题',
+      dueAt: '2026-11-13T10:00:00.000Z',
+      reminderAt: '2026-11-13T09:00:00.000Z',
+      tagIds: [tag.data.id],
+      quadrant: 'importantNotUrgent'
+    })
+
+    expect(converted).toMatchObject({
+      ok: true,
+      data: {
+        groupId: group.data.id,
+        title: '转换后的标题',
+        folderPath: expect.stringContaining(rootPath),
+        introduction: '',
+        content: ''
+      }
+    })
+    expect(await api.temporaryItems.list({ groupId: group.data.id })).toEqual({
+      ok: true,
+      data: []
+    })
+    if (!converted.ok) throw new Error('转换应成功')
+    expect(
+      await api.tags.listForTarget({ targetType: 'attachmentTask', targetId: converted.data.id })
+    ).toMatchObject({ ok: true, data: [{ id: tag.data.id }] })
+    expect(
+      await api.quadrants.list({ targetType: 'attachmentTask', groupId: group.data.id })
+    ).toMatchObject({ ok: true, data: [{ id: converted.data.id, quadrant: 'importantNotUrgent' }] })
+    expect(readFileSync(join(converted.data.folderPath, '任务说明.md'), 'utf8')).toContain(
+      '# 转换后的标题'
+    )
+  })
+
   it('macOS 未确认登录启动设置时向界面返回失败', async () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {

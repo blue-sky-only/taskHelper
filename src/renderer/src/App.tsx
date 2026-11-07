@@ -22,7 +22,17 @@ import FocusPage from './FocusPage'
 import HabitsPage from './HabitsPage'
 import WorkspaceScrollbar from './WorkspaceScrollbar'
 
-type View = 'list' | 'calendar' | 'quadrants' | 'countdowns' | 'focus' | 'habits' | 'archive' | 'notifications' | 'tags' | 'settings'
+type View =
+  | 'list'
+  | 'calendar'
+  | 'quadrants'
+  | 'countdowns'
+  | 'focus'
+  | 'habits'
+  | 'archive'
+  | 'notifications'
+  | 'tags'
+  | 'settings'
 type ArchiveKind = 'temporary' | 'attachment'
 type CalendarMode = 'day' | 'week' | 'month' | 'year' | 'agenda' | 'multi-day' | 'multi-week'
 
@@ -45,7 +55,22 @@ type Dialog =
   | { kind: 'group'; group?: Group }
   | { kind: 'countdown'; countdown?: Countdown }
   | { kind: 'delete-countdown'; countdown: Countdown }
-  | { kind: 'item'; item?: TemporaryItem }
+  | {
+      kind: 'item'
+      item?: TemporaryItem
+      draft?: { title: string; dueAt: string; reminderAt: string | null }
+    }
+  | {
+      kind: 'convert-item'
+      item: TemporaryItem
+      input: {
+        title: string
+        dueAt: string
+        reminderAt: string | null
+        tagIds: string[]
+        quadrant: Quadrant | null
+      }
+    }
   | { kind: 'attachment-task'; task?: AttachmentTask; initialTitle?: string }
   | { kind: 'subtask'; taskId: string; subtask?: AttachmentSubtask }
   | { kind: 'delete-subtask'; subtask: AttachmentSubtask }
@@ -273,6 +298,7 @@ function App(): React.JSX.Element {
   const [dialog, setDialog] = useState<Dialog>(null)
   const [reminderEnabled, setReminderEnabled] = useState(false)
   const [attachmentRootUnavailable, setAttachmentRootUnavailable] = useState(false)
+  const [convertingItem, setConvertingItem] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [focusItemId, setFocusItemId] = useState<string | null>(null)
@@ -365,9 +391,10 @@ function App(): React.JSX.Element {
       note: String(formData.get('note') ?? ''),
       style: String(formData.get('style') ?? 'ocean') as CountdownStyle
     }
-    const result = dialog?.kind === 'countdown' && dialog.countdown
-      ? await api.countdowns.update({ id: dialog.countdown.id, ...input })
-      : await api.countdowns.create(input)
+    const result =
+      dialog?.kind === 'countdown' && dialog.countdown
+        ? await api.countdowns.update({ id: dialog.countdown.id, ...input })
+        : await api.countdowns.create(input)
     if (!result.ok) {
       setError(result.error.message)
       return
@@ -375,7 +402,7 @@ function App(): React.JSX.Element {
     setCountdowns((current) => {
       const exists = current.some(({ id }) => id === result.data.id)
       return exists
-        ? current.map((countdown) => countdown.id === result.data.id ? result.data : countdown)
+        ? current.map((countdown) => (countdown.id === result.data.id ? result.data : countdown))
         : [...current, result.data]
     })
     setError('')
@@ -971,6 +998,63 @@ function App(): React.JSX.Element {
         : [...current, result.data]
     )
     setError(saveError)
+    setDialog(null)
+  }
+
+  function prepareItemConversion(form: HTMLFormElement | null): void {
+    if (dialog?.kind !== 'item' || !dialog.item || dialog.item.completedAt || !form) return
+    const values = new FormData(form)
+    const title = String(values.get('title') ?? '').trim()
+    const dueValue = String(values.get('dueAt') ?? '')
+    const reminderValue = String(values.get('reminderAt') ?? '')
+    if (!title || !dueValue || (reminderEnabled && !reminderValue)) {
+      setError('请先填写事项名称、截止日期和已启用的提醒时间。')
+      return
+    }
+    setError('')
+    setAttachmentRootUnavailable(false)
+    setDialog({
+      kind: 'convert-item',
+      item: dialog.item,
+      input: {
+        title,
+        dueAt: new Date(dueValue).toISOString(),
+        reminderAt: reminderEnabled ? new Date(reminderValue).toISOString() : null,
+        tagIds: selectedTagIds,
+        quadrant: dialogQuadrant || null
+      }
+    })
+  }
+
+  async function confirmItemConversion(): Promise<void> {
+    if (dialog?.kind !== 'convert-item' || convertingItem) return
+    setConvertingItem(true)
+    const { item, input } = dialog
+    const result = await api.temporaryItems.convertToAttachmentTask({ id: item.id, ...input })
+    setConvertingItem(false)
+    if (!result.ok) {
+      setError(result.error.message)
+      setAttachmentRootUnavailable(
+        result.error.code === 'ROOT_NOT_SET' ||
+          (result.error.code === 'NOT_FOUND' && result.error.message.includes('附件根目录'))
+      )
+      return
+    }
+    setItems((current) => current.filter(({ id }) => id !== item.id))
+    setTemporaryItemTags((current) => {
+      const next = { ...current }
+      delete next[item.id]
+      return next
+    })
+    setAttachmentTasks((current) =>
+      current.some(({ id }) => id === result.data.id) ? current : [...current, result.data]
+    )
+    setAttachmentTaskTags((current) => ({
+      ...current,
+      [result.data.id]: availableTags.filter(({ id }) => input.tagIds.includes(id))
+    }))
+    setAttachmentRootUnavailable(false)
+    setError('')
     setDialog(null)
   }
 
@@ -1755,7 +1839,8 @@ function App(): React.JSX.Element {
                       onDrop={(event) => {
                         event.preventDefault()
                         const draggedId = event.dataTransfer.getData('text/plain')
-                        if (draggedId) void saveCountdownOrder(moveBefore(countdowns, draggedId, countdown.id))
+                        if (draggedId)
+                          void saveCountdownOrder(moveBefore(countdowns, draggedId, countdown.id))
                       }}
                     >
                       <div className="countdown-card-top">
@@ -1775,18 +1860,53 @@ function App(): React.JSX.Element {
                           >
                             ⠿
                           </button>
-                          <button className="order-button" aria-label={`编辑倒数日：${countdown.title}`} onClick={() => setDialog({ kind: 'countdown', countdown })}>编辑</button>
-                          <button className="order-button" aria-label={`上移倒数日：${countdown.title}`} disabled={index === 0} onClick={() => void saveCountdownOrder(moveBy(countdowns, index, -1))}>↑</button>
-                          <button className="order-button" aria-label={`下移倒数日：${countdown.title}`} disabled={index === countdowns.length - 1} onClick={() => void saveCountdownOrder(moveBy(countdowns, index, 1))}>↓</button>
-                          <button className="order-button countdown-delete" aria-label={`删除倒数日：${countdown.title}`} onClick={() => setDialog({ kind: 'delete-countdown', countdown })}>删除</button>
+                          <button
+                            className="order-button"
+                            aria-label={`编辑倒数日：${countdown.title}`}
+                            onClick={() => setDialog({ kind: 'countdown', countdown })}
+                          >
+                            编辑
+                          </button>
+                          <button
+                            className="order-button"
+                            aria-label={`上移倒数日：${countdown.title}`}
+                            disabled={index === 0}
+                            onClick={() => void saveCountdownOrder(moveBy(countdowns, index, -1))}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            className="order-button"
+                            aria-label={`下移倒数日：${countdown.title}`}
+                            disabled={index === countdowns.length - 1}
+                            onClick={() => void saveCountdownOrder(moveBy(countdowns, index, 1))}
+                          >
+                            ↓
+                          </button>
+                          <button
+                            className="order-button countdown-delete"
+                            aria-label={`删除倒数日：${countdown.title}`}
+                            onClick={() => setDialog({ kind: 'delete-countdown', countdown })}
+                          >
+                            删除
+                          </button>
                         </div>
                       </div>
-                      <div className="countdown-number" aria-label={state.kind === 'today' ? '今天' : `${state.kind === 'elapsed' ? '已过' : '还有'} ${state.days} 天`}>
+                      <div
+                        className="countdown-number"
+                        aria-label={
+                          state.kind === 'today'
+                            ? '今天'
+                            : `${state.kind === 'elapsed' ? '已过' : '还有'} ${state.days} 天`
+                        }
+                      >
                         {state.kind === 'today' ? '今天' : state.days}
                         {state.kind !== 'today' && <span>天</span>}
                       </div>
                       <p className="countdown-date-line">
-                        {state.kind === 'elapsed' ? `距 ${state.nextDate} 已过` : `目标日期 ${state.nextDate}`}
+                        {state.kind === 'elapsed'
+                          ? `距 ${state.nextDate} 已过`
+                          : `目标日期 ${state.nextDate}`}
                         {state.kind === 'elapsed' ? ` ${state.days} 天` : ''}
                       </p>
                       {countdown.note && <p className="countdown-note">{countdown.note}</p>}
@@ -2532,7 +2652,9 @@ function App(): React.JSX.Element {
                                 Boolean(orderedAttachmentTasks[index - 1]?.completedAt)
                             }
                             onClick={() =>
-                              void saveAttachmentTasksOrder(moveBy(orderedAttachmentTasks, index, -1))
+                              void saveAttachmentTasksOrder(
+                                moveBy(orderedAttachmentTasks, index, -1)
+                              )
                             }
                           >
                             ↑
@@ -2546,7 +2668,9 @@ function App(): React.JSX.Element {
                                 Boolean(orderedAttachmentTasks[index + 1]?.completedAt)
                             }
                             onClick={() =>
-                              void saveAttachmentTasksOrder(moveBy(orderedAttachmentTasks, index, 1))
+                              void saveAttachmentTasksOrder(
+                                moveBy(orderedAttachmentTasks, index, 1)
+                              )
                             }
                           >
                             ↓
@@ -3228,7 +3352,11 @@ function App(): React.JSX.Element {
               </label>
               <label>
                 卡片颜色
-                <select name="style" aria-label="卡片颜色" defaultValue={dialog.countdown?.style ?? 'ocean'}>
+                <select
+                  name="style"
+                  aria-label="卡片颜色"
+                  defaultValue={dialog.countdown?.style ?? 'ocean'}
+                >
                   <option value="ocean">海湾青</option>
                   <option value="sunrise">晨光橙</option>
                   <option value="forest">森林绿</option>
@@ -3240,10 +3368,18 @@ function App(): React.JSX.Element {
                 备注
                 <textarea name="note" maxLength={240} defaultValue={dialog.countdown?.note ?? ''} />
               </label>
-              {error && <p className="form-error" role="alert">{error}</p>}
+              {error && (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              )}
               <div className="dialog-actions">
-                <button type="button" className="quiet-button" onClick={() => setDialog(null)}>取消</button>
-                <button className="primary-button" type="submit">保存倒数日</button>
+                <button type="button" className="quiet-button" onClick={() => setDialog(null)}>
+                  取消
+                </button>
+                <button className="primary-button" type="submit">
+                  保存倒数日
+                </button>
               </div>
             </form>
           )}
@@ -3264,7 +3400,7 @@ function App(): React.JSX.Element {
                   aria-label="事项名称"
                   required
                   maxLength={160}
-                  defaultValue={dialog.item?.title ?? ''}
+                  defaultValue={dialog.draft?.title ?? dialog.item?.title ?? ''}
                 />
               </label>
               <label>
@@ -3274,7 +3410,13 @@ function App(): React.JSX.Element {
                   aria-label="截止日期和时间"
                   type="datetime-local"
                   required
-                  defaultValue={dialog.item ? localDateTime(dialog.item.dueAt) : ''}
+                  defaultValue={
+                    dialog.draft
+                      ? localDateTime(dialog.draft.dueAt)
+                      : dialog.item
+                        ? localDateTime(dialog.item.dueAt)
+                        : ''
+                  }
                 />
               </label>
               <label>
@@ -3341,7 +3483,11 @@ function App(): React.JSX.Element {
                     type="datetime-local"
                     required
                     defaultValue={
-                      dialog.item?.reminderAt ? localDateTime(dialog.item.reminderAt) : ''
+                      dialog.draft?.reminderAt
+                        ? localDateTime(dialog.draft.reminderAt)
+                        : dialog.item?.reminderAt
+                          ? localDateTime(dialog.item.reminderAt)
+                          : ''
                     }
                   />
                 </label>
@@ -3352,6 +3498,15 @@ function App(): React.JSX.Element {
                 </p>
               )}
               <div className="dialog-actions">
+                {dialog.item && !dialog.item.completedAt && (
+                  <button
+                    type="button"
+                    className="quiet-button"
+                    onClick={(event) => prepareItemConversion(event.currentTarget.form)}
+                  >
+                    转为附件任务
+                  </button>
+                )}
                 <button type="button" className="quiet-button" onClick={() => setDialog(null)}>
                   取消
                 </button>
@@ -3360,6 +3515,72 @@ function App(): React.JSX.Element {
                 </button>
               </div>
             </form>
+          )}
+          {dialog.kind === 'convert-item' && (
+            <div
+              className="dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="convert-item-title"
+            >
+              <h2 id="convert-item-title">确认转换为附件任务</h2>
+              <p>
+                “{dialog.input.title}”将移入“{selectedGroup?.name ?? '当前分组'}”的附件任务。
+              </p>
+              <p>转换成功后，原临时事项会移除；截止时间、提醒、分类标签和四象限会一并保留。</p>
+              {error && (
+                <div className="form-error" role="alert">
+                  <p>{error}</p>
+                  {attachmentRootUnavailable && (
+                    <button
+                      type="button"
+                      className="quiet-button"
+                      onClick={() => void chooseAttachmentRootDirectory()}
+                    >
+                      重新选择资料目录
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="dialog-actions">
+                <button
+                  type="button"
+                  className="quiet-button"
+                  disabled={convertingItem}
+                  onClick={() => {
+                    setError('')
+                    setAttachmentRootUnavailable(false)
+                    setDialog({
+                      kind: 'item',
+                      item: dialog.item,
+                      draft: {
+                        title: dialog.input.title,
+                        dueAt: dialog.input.dueAt,
+                        reminderAt: dialog.input.reminderAt
+                      }
+                    })
+                  }}
+                >
+                  返回编辑
+                </button>
+                <button
+                  type="button"
+                  className="quiet-button"
+                  disabled={convertingItem}
+                  onClick={() => setDialog(null)}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={convertingItem}
+                  onClick={() => void confirmItemConversion()}
+                >
+                  {convertingItem ? '正在转换…' : '确认转换'}
+                </button>
+              </div>
+            </div>
           )}
           {dialog.kind === 'attachment-task' && (
             <form
@@ -3773,12 +3994,24 @@ function App(): React.JSX.Element {
             </div>
           )}
           {dialog.kind === 'delete-countdown' && (
-            <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-countdown-title">
+            <div
+              className="dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="delete-countdown-title"
+            >
               <h2 id="delete-countdown-title">删除倒数日？</h2>
               <p>“{dialog.countdown.title}”将从倒数日中永久移除。</p>
               <div className="dialog-actions">
-                <button className="quiet-button" onClick={() => setDialog(null)}>取消</button>
-                <button className="primary-button destructive-button" onClick={() => void removeCountdown(dialog.countdown)}>确认删除</button>
+                <button className="quiet-button" onClick={() => setDialog(null)}>
+                  取消
+                </button>
+                <button
+                  className="primary-button destructive-button"
+                  onClick={() => void removeCountdown(dialog.countdown)}
+                >
+                  确认删除
+                </button>
               </div>
             </div>
           )}

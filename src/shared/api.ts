@@ -22,6 +22,15 @@ export interface TemporaryItem extends TemporaryItemInput {
   updatedAt: string
 }
 
+export interface TemporaryItemConversionInput {
+  id: string
+  title: string
+  dueAt: string
+  reminderAt: string | null
+  tagIds: string[]
+  quadrant: Quadrant | null
+}
+
 export interface AttachmentTaskInput {
   groupId: string
   title: string
@@ -135,8 +144,10 @@ export interface FocusStats {
 }
 
 export type HabitTimeSlot = 'morning' | 'afternoon' | 'evening' | 'other'
-export type HabitIcon = '📚' | '🏃' | '🧘' | '💧' | '✍️' | '🎨' | '💪' | '🌱' | '🎵' | '💤' | '☀️' | '⭐'
-export type HabitColor = '#368A82' | '#C64C4C' | '#A85F18' | '#5864B3' | '#76549A' | '#2E7293' | '#4E7D4A'
+export type HabitIcon =
+  '📚' | '🏃' | '🧘' | '💧' | '✍️' | '🎨' | '💪' | '🌱' | '🎵' | '💤' | '☀️' | '⭐'
+export type HabitColor =
+  '#368A82' | '#C64C4C' | '#A85F18' | '#5864B3' | '#76549A' | '#2E7293' | '#4E7D4A'
 
 export interface HabitInput {
   name: string
@@ -240,13 +251,18 @@ export interface TaskHelperApi {
   focus: {
     getState(): Promise<ApiResult<FocusSnapshot>>
     getTargets(): Promise<ApiResult<FocusTaskTarget[]>>
-    start(input: { target?: { type: TaskTargetType; id: string } | null }): Promise<ApiResult<FocusSnapshot>>
+    start(input: {
+      target?: { type: TaskTargetType; id: string } | null
+    }): Promise<ApiResult<FocusSnapshot>>
     startBreak(): Promise<ApiResult<FocusSnapshot>>
     pause(): Promise<ApiResult<FocusSnapshot>>
     resume(): Promise<ApiResult<FocusSnapshot>>
     finish(): Promise<ApiResult<{ state: FocusSnapshot; session: FocusSession | null }>>
     setDurations(input: FocusSettings): Promise<ApiResult<FocusSettings>>
-    listSessions(input: { startDate?: string; endDate?: string }): Promise<ApiResult<FocusSession[]>>
+    listSessions(input: {
+      startDate?: string
+      endDate?: string
+    }): Promise<ApiResult<FocusSession[]>>
     getStats(input: { asOfDate: string }): Promise<ApiResult<FocusStats>>
   }
   habits: {
@@ -290,6 +306,7 @@ export interface TaskHelperApi {
       dueAt: string
       reminderAt: string | null
     }): Promise<ApiResult<TemporaryItem>>
+    convertToAttachmentTask(input: TemporaryItemConversionInput): Promise<ApiResult<AttachmentTask>>
     delete(input: { id: string }): Promise<ApiResult<void>>
     setCompleted(input: { id: string; completed: boolean }): Promise<ApiResult<TemporaryItem>>
   }
@@ -424,9 +441,14 @@ export function createTaskHelperApi(
       startBreak: () => invoke('focus:start-break') as Promise<ApiResult<FocusSnapshot>>,
       pause: () => invoke('focus:pause') as Promise<ApiResult<FocusSnapshot>>,
       resume: () => invoke('focus:resume') as Promise<ApiResult<FocusSnapshot>>,
-      finish: () => invoke('focus:finish') as Promise<ApiResult<{ state: FocusSnapshot; session: FocusSession | null }>>,
-      setDurations: (input) => invoke('focus:set-durations', input) as Promise<ApiResult<FocusSettings>>,
-      listSessions: (input) => invoke('focus:list-sessions', input) as Promise<ApiResult<FocusSession[]>>,
+      finish: () =>
+        invoke('focus:finish') as Promise<
+          ApiResult<{ state: FocusSnapshot; session: FocusSession | null }>
+        >,
+      setDurations: (input) =>
+        invoke('focus:set-durations', input) as Promise<ApiResult<FocusSettings>>,
+      listSessions: (input) =>
+        invoke('focus:list-sessions', input) as Promise<ApiResult<FocusSession[]>>,
       getStats: (input) => invoke('focus:get-stats', input) as Promise<ApiResult<FocusStats>>
     },
     habits: {
@@ -437,8 +459,10 @@ export function createTaskHelperApi(
       restore: (input) => invoke('habits:restore', input) as Promise<ApiResult<Habit>>,
       delete: (input) => invoke('habits:delete', input) as Promise<ApiResult<void>>,
       reorder: (input) => invoke('habits:reorder', input) as Promise<ApiResult<void>>,
-      listCheckIns: (input) => invoke('habits:list-check-ins', input) as Promise<ApiResult<HabitCheckIn[]>>,
-      toggleCheckIn: (input) => invoke('habits:toggle-check-in', input) as Promise<ApiResult<HabitCheckIn | null>>,
+      listCheckIns: (input) =>
+        invoke('habits:list-check-ins', input) as Promise<ApiResult<HabitCheckIn[]>>,
+      toggleCheckIn: (input) =>
+        invoke('habits:toggle-check-in', input) as Promise<ApiResult<HabitCheckIn | null>>,
       getStats: (input) => invoke('habits:get-stats', input) as Promise<ApiResult<HabitStats>>
     },
     quadrants: {
@@ -459,6 +483,10 @@ export function createTaskHelperApi(
         invoke('temporary-items:create', input) as Promise<ApiResult<TemporaryItem>>,
       update: (input) =>
         invoke('temporary-items:update', input) as Promise<ApiResult<TemporaryItem>>,
+      convertToAttachmentTask: (input) =>
+        invoke('temporary-items:convert-to-attachment-task', input) as Promise<
+          ApiResult<AttachmentTask>
+        >,
       delete: (input) => invoke('temporary-items:delete', input) as Promise<ApiResult<void>>,
       setCompleted: (input) =>
         invoke('temporary-items:set-completed', input) as Promise<ApiResult<TemporaryItem>>
