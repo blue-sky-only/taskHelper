@@ -280,6 +280,56 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     expect(await api.reminders.listNotifications()).toEqual({ ok: true, data: [] })
   })
 
+  it('任务说明文件无法更新时仍将已保存的子任务作为成功返回并附上警告', async () => {
+    temporaryDirectory = mkdtempSync(join(tmpdir(), 'taskhelper-ipc-markdown-warning-'))
+    const rootPath = join(temporaryDirectory, 'attachments')
+    mkdirSync(rootPath)
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
+    } as unknown as Pick<IpcMain, 'handle'>
+    registerTaskHelperIpcHandlers(ipcMain, database, {
+      attachmentFiles: {
+        chooseRootDirectory: async () => rootPath,
+        chooseFiles: async () => [],
+        openPath: async () => '',
+        showItemInFolder: () => undefined
+      }
+    })
+    const api = createTaskHelperApi(async (channel, ...args) => {
+      const handler = handlers.get(channel)
+      if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
+      return handler({}, ...args)
+    })
+    await api.files.chooseRootDirectory()
+    const group = await api.groups.create({ name: '说明同步异常' })
+    if (!group.ok) throw new Error('分组应创建成功')
+    const task = await api.attachmentTasks.create({
+      groupId: group.data.id,
+      title: '文件夹损坏的任务',
+      introduction: '',
+      content: '',
+      dueAt: '2026-11-12T09:00:00.000Z',
+      reminderAt: null
+    })
+    if (!task.ok) throw new Error('附件任务应创建成功')
+    const invalidFolder = join(temporaryDirectory, '不是文件夹')
+    writeFileSync(invalidFolder, '占用路径')
+    database.prepare('UPDATE attachment_tasks SET folder_path = ? WHERE id = ?').run(invalidFolder, task.data.id)
+
+    const subtask = await api.subtasks.create({
+      taskId: task.data.id,
+      title: '已保存子任务',
+      dueAt: '2026-11-13T09:00:00.000Z',
+      reminderAt: null
+    })
+
+    expect(subtask).toMatchObject({ ok: true, warning: expect.stringContaining('任务数据已保存') })
+    expect(database.prepare('SELECT title FROM attachment_subtasks WHERE task_id = ?').get(task.data.id)).toEqual({ title: '已保存子任务' })
+  })
+
   it('通过 preload 和 IPC 保存事项顺序并查询全局日历', async () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {

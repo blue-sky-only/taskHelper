@@ -110,4 +110,33 @@ describe('附件任务 Markdown 导出', () => {
     })
     database.close()
   })
+
+  it('任务文件夹意外丢失时重建目录并恢复任务说明文件', async () => {
+    directory = mkdtempSync(join(tmpdir(), 'taskhelper-markdown-repair-'))
+    const database = createAppDatabase(join(directory, 'taskhelper.sqlite'))
+    const group = createGroupService(database).create({ name: '工作' })
+    if (!group.ok) throw new Error('分组应创建成功')
+    const rootPath = join(directory, '附件根目录')
+    mkdirSync(rootPath)
+    const storage = createAttachmentStorageService(database)
+    await storage.setRootDirectory({ path: rootPath })
+    const task = await createAttachmentWorkflow(database, storage).create({
+      groupId: group.data.id,
+      title: '恢复任务说明',
+      introduction: '',
+      content: '',
+      dueAt: '2026-11-12T09:00:00.000Z',
+      reminderAt: null
+    })
+    if (!task.ok) throw new Error('附件任务应创建成功')
+    const folderPath = task.data.folderPath
+    rmSync(folderPath, { recursive: true, force: true })
+
+    const written = await createTaskMarkdownService(database).write({ taskId: task.data.id })
+
+    expect(written).toMatchObject({ ok: true, data: { relativePath: '任务说明.md' } })
+    if (!written.ok) throw new Error('任务文件夹和说明文件应自动恢复')
+    expect(readFileSync(written.data.absolutePath, 'utf8')).toContain('# 恢复任务说明')
+    database.close()
+  })
 })

@@ -21,6 +21,7 @@ import { getCountdownDateState } from '../../shared/countdown-date'
 import FocusPage from './FocusPage'
 import HabitsPage from './HabitsPage'
 import WorkspaceScrollbar from './WorkspaceScrollbar'
+import DateTimePicker from './DateTimePicker'
 
 type View =
   | 'list'
@@ -1309,7 +1310,7 @@ function App(): React.JSX.Element {
     else {
       setAttachmentTaskTags((current) => ({ ...current, [result.data.id]: tagResult.data }))
       if (!quadrantResult.ok) setError(quadrantResult.error.message)
-      else setError('')
+      else setError(result.warning ?? '')
     }
     setDialog(null)
     if (dialog?.kind === 'attachment-task' && !dialog.task && pendingAttachmentFiles.length > 0) {
@@ -1392,7 +1393,7 @@ function App(): React.JSX.Element {
       setSubtaskTags((current) => ({ ...current, [result.data.id]: savedTags.data }))
     else saveError = savedTags.error.message
     setDialog(null)
-    setError(saveError)
+    setError(saveError || result.warning || '')
   }
 
   async function openSubtaskDialog(taskId: string, subtask?: AttachmentSubtask): Promise<void> {
@@ -1435,6 +1436,7 @@ function App(): React.JSX.Element {
     setAttachmentTasks((current) =>
       current.map((entry) => (entry.id === task.id ? result.data : entry))
     )
+    setError(result.warning ?? '')
   }
 
   async function toggleSubtask(subtask: AttachmentSubtask): Promise<void> {
@@ -1449,6 +1451,7 @@ function App(): React.JSX.Element {
     setSubtasks((current) =>
       current.map((entry) => (entry.id === subtask.id ? result.data : entry))
     )
+    setError(result.warning ?? '')
   }
 
   async function removeSubtask(subtask: AttachmentSubtask): Promise<void> {
@@ -1459,6 +1462,7 @@ function App(): React.JSX.Element {
     }
     setSubtasks((current) => current.filter((entry) => entry.id !== subtask.id))
     setDialog(null)
+    setError(result.warning ?? '')
   }
 
   async function addTaskFiles(taskId: string): Promise<void> {
@@ -1469,7 +1473,7 @@ function App(): React.JSX.Element {
     }
     if (result.data.canceled) return
     const failedMessage = result.data.failed.map((failure) => `${failure.path}：${failure.message}`)
-    setError(failedMessage.join('；'))
+    setError(failedMessage.join('；') || result.warning || '')
     await loadAttachmentDetails(taskId)
   }
 
@@ -1481,7 +1485,7 @@ function App(): React.JSX.Element {
       return
     }
     const failedMessage = result.data.failed.map((failure) => `${failure.path}：${failure.message}`)
-    setError(failedMessage.join('；'))
+    setError(failedMessage.join('；') || result.warning || '')
     await loadAttachmentDetails(taskId)
   }
 
@@ -1514,6 +1518,7 @@ function App(): React.JSX.Element {
       return next
     })
     setDialog(null)
+    setError(result.warning ?? '')
   }
 
   async function archiveAttachmentTask(task: AttachmentTask): Promise<void> {
@@ -1526,6 +1531,7 @@ function App(): React.JSX.Element {
     setAttachmentTasks((current) => current.filter((entry) => entry.id !== task.id))
     setSelectedAttachmentTaskId(null)
     setDialog(null)
+    setError(result.warning ?? '')
   }
 
   async function toggleItem(item: TemporaryItem): Promise<void> {
@@ -1582,6 +1588,7 @@ function App(): React.JSX.Element {
     }
     setError('')
     setAttachmentArchives((current) => current.filter((entry) => entry.id !== task.id))
+    setError(result.warning ?? '')
   }
 
   async function setLaunchAtLogin(enabled: boolean): Promise<void> {
@@ -3405,10 +3412,9 @@ function App(): React.JSX.Element {
               </label>
               <label>
                 截止日期和时间
-                <input
+                <DateTimePicker
                   name="dueAt"
-                  aria-label="截止日期和时间"
-                  type="datetime-local"
+                  label="截止日期和时间"
                   required
                   defaultValue={
                     dialog.draft
@@ -3477,10 +3483,9 @@ function App(): React.JSX.Element {
               {reminderEnabled && (
                 <label>
                   提醒时间
-                  <input
+                  <DateTimePicker
                     name="reminderAt"
-                    aria-label="提醒时间"
-                    type="datetime-local"
+                    label="提醒时间"
                     required
                     defaultValue={
                       dialog.draft?.reminderAt
@@ -3625,10 +3630,9 @@ function App(): React.JSX.Element {
               </label>
               <label>
                 截止日期和时间
-                <input
+                <DateTimePicker
                   name="dueAt"
-                  aria-label="截止日期和时间"
-                  type="datetime-local"
+                  label="截止日期和时间"
                   required
                   defaultValue={dialog.task ? localDateTime(dialog.task.dueAt) : ''}
                 />
@@ -3811,10 +3815,9 @@ function App(): React.JSX.Element {
               {reminderEnabled && (
                 <label>
                   提醒时间
-                  <input
+                  <DateTimePicker
                     name="reminderAt"
-                    aria-label="提醒时间"
-                    type="datetime-local"
+                    label="提醒时间"
                     required
                     defaultValue={
                       dialog.task?.reminderAt ? localDateTime(dialog.task.reminderAt) : ''
@@ -3879,10 +3882,9 @@ function App(): React.JSX.Element {
               </label>
               <label>
                 截止日期和时间
-                <input
+                <DateTimePicker
                   name="dueAt"
-                  aria-label="截止日期和时间"
-                  type="datetime-local"
+                  label="截止日期和时间"
                   required
                   defaultValue={dialog.subtask ? localDateTime(dialog.subtask.dueAt) : ''}
                 />
@@ -3945,10 +3947,9 @@ function App(): React.JSX.Element {
               {reminderEnabled && (
                 <label>
                   提醒时间
-                  <input
+                  <DateTimePicker
                     name="reminderAt"
-                    aria-label="提醒时间"
-                    type="datetime-local"
+                    label="提醒时间"
                     required
                     defaultValue={
                       dialog.subtask?.reminderAt ? localDateTime(dialog.subtask.reminderAt) : ''

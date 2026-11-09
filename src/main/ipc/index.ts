@@ -59,11 +59,8 @@ export function registerTaskHelperIpcHandlers(
     if (!generated.ok) {
       console.error(`附件任务 ${taskId} 已保存，但任务说明文件更新失败：${generated.error.message}`)
       return {
-        ok: false,
-        error: {
-          code: generated.error.code,
-          message: `任务数据已保存，但任务说明文件更新失败：${generated.error.message}`
-        }
+        ...result,
+        warning: `任务数据已保存，但任务说明文件更新失败：${generated.error.message}`
       }
     }
     return result

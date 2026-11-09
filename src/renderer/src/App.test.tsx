@@ -1490,6 +1490,38 @@ describe('TaskHelper 主界面', () => {
     })
   })
 
+  it('任务说明同步失败时保存子任务并在工作区显示警告', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    const subtask: AttachmentSubtask = {
+      id: 'subtask-warning',
+      taskId: attachmentTask.id,
+      title: '保留已保存结果',
+      dueAt: '2026-10-30T09:00:00.000Z',
+      reminderAt: null,
+      completedAt: null,
+      createdAt: attachmentTask.createdAt,
+      updatedAt: attachmentTask.updatedAt
+    }
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    api.subtasks.create = vi.fn(async () => ({
+      ok: true as const,
+      data: subtask,
+      warning: '任务数据已保存，但任务说明文件更新失败：没有写入权限。'
+    }))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: `打开附件任务：${attachmentTask.title}` }))
+    await user.click(await screen.findByRole('button', { name: '＋ 添加子任务' }))
+    const dialog = await screen.findByRole('dialog', { name: '添加子任务' })
+    await user.type(within(dialog).getByLabelText('子任务名称'), '保留已保存结果')
+    await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-30T09:00')
+    await user.click(within(dialog).getByRole('button', { name: '保存子任务' }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain('没有写入权限')
+    expect(await screen.findByText('保留已保存结果')).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: '添加子任务' })).toBeNull()
+  })
+
   it('标签管理可改名，并在确认后删除且不删除任务', async () => {
     const user = userEvent.setup()
     const { api, attachmentTask, tag } = makeApi()

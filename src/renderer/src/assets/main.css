@@ -1261,6 +1261,122 @@ h1 {
   background: var(--canvas);
   font-size: 13px;
 }
+.date-time-picker {
+  position: relative;
+  width: 100%;
+}
+.dialog .date-time-picker .date-time-trigger {
+  min-height: 44px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.date-time-trigger::placeholder {
+  color: var(--muted);
+}
+.date-time-popover {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) 92px;
+  gap: 16px;
+  width: min(100%, 420px);
+  min-width: 340px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 12px 32px #0002;
+}
+.date-time-month,
+.date-time-weekdays,
+.date-time-days,
+.date-time-quick-actions,
+.date-time-controls,
+.date-time-actions {
+  display: flex;
+  align-items: center;
+}
+.date-time-month {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.date-time-month button,
+.date-time-quick-actions button {
+  border: 0;
+  padding: 5px 8px;
+  color: var(--accent);
+  background: transparent;
+  cursor: pointer;
+}
+.date-time-weekdays,
+.date-time-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+.date-time-weekdays {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.date-time-days button,
+.date-time-day-empty {
+  display: grid;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink);
+  background: transparent;
+}
+.date-time-days button {
+  cursor: pointer;
+}
+.date-time-days button:hover {
+  background: var(--accent-soft);
+}
+.date-time-days button.is-selected {
+  color: var(--accent-contrast);
+  background: var(--accent);
+}
+.date-time-quick-actions {
+  justify-content: space-between;
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.date-time-controls {
+  justify-content: center;
+  gap: 5px;
+  align-self: start;
+  padding-top: 52px;
+}
+.date-time-time-field {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-align: center;
+}
+.date-time-controls select {
+  width: 52px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--canvas);
+}
+.date-time-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
 .dialog textarea {
   width: 100%;
   min-height: 60px;

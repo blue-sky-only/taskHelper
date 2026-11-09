@@ -1,5 +1,6 @@
 export type ApiResult<T> =
-  { ok: true; data: T } | { ok: false; error: { code: string; message: string } }
+  | { ok: true; data: T; warning?: string }
+  | { ok: false; error: { code: string; message: string } }
 
 export interface Group {
   id: string

@@ -11,7 +11,8 @@ export type ErrorCode =
   | 'INTERNAL'
 
 export type Result<T> =
-  { ok: true; data: T } | { ok: false; error: { code: ErrorCode; message: string } }
+  | { ok: true; data: T; warning?: string }
+  | { ok: false; error: { code: ErrorCode; message: string } }
 
 export interface Group {
   id: string

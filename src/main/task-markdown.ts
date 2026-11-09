@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { rename, realpath, stat, writeFile } from 'node:fs/promises'
+import { mkdir, rename, realpath, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import type Database from 'better-sqlite3'
 import type { ErrorCode, Result } from './groups'
@@ -74,6 +74,17 @@ function isInsideDirectory(directory: string, candidate: string): boolean {
     childPath === '' ||
     (childPath !== '..' && !childPath.startsWith(`..${sep}`) && !isAbsolute(childPath))
   )
+}
+
+function describeWriteError(error: unknown): string {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code
+  if (code === 'EACCES' || code === 'EPERM') return '没有写入权限，请检查任务文件夹权限。'
+  if (code === 'ENOSPC') return '磁盘空间不足，无法更新任务说明文件。'
+  if (code === 'EROFS') return '任务文件夹所在磁盘为只读状态，无法更新任务说明文件。'
+  if (code === 'ENOENT') return '任务文件夹路径不存在或无法访问，请检查资料目录。'
+  if (code === 'EEXIST' || code === 'ENOTDIR') return '任务文件夹路径被文件占用或不是有效目录。'
+  if (code === 'EBUSY') return '任务说明文件正被占用，请稍后重试。'
+  return '写入任务说明文件失败，请检查任务文件夹后重试。'
 }
 
 export function createTaskMarkdownService(database: Database.Database): TaskMarkdownService {
@@ -154,6 +165,7 @@ export function createTaskMarkdownService(database: Database.Database): TaskMark
       if (!task || !isAbsolute(task.folder_path))
         return failure('VALIDATION', '任务文件夹路径无效。')
       try {
+        await mkdir(task.folder_path, { recursive: true })
         const folderPath = await realpath(task.folder_path)
         if (!(await stat(folderPath)).isDirectory())
           return failure('NOT_FOUND', '附件任务文件夹不存在。')
@@ -170,8 +182,8 @@ export function createTaskMarkdownService(database: Database.Database): TaskMark
           throw error
         }
         return { ok: true, data: { ...rendered.data, absolutePath } }
-      } catch {
-        return failure('INTERNAL', '无法更新任务说明文件，请检查任务文件夹权限。')
+      } catch (error) {
+        return failure('INTERNAL', describeWriteError(error))
       }
     }
   }
