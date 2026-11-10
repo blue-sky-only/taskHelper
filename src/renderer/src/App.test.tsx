@@ -229,6 +229,60 @@ function makeApi(overrides: Record<string, unknown> = {}): {
 afterEach(cleanup)
 
 describe('TaskHelper 主界面', () => {
+  it('可从侧边栏分组菜单打开删除确认', async () => {
+    const { group } = makeApi()
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: `更多分组选项：${group.name}` }))
+    const menu = screen.getByRole('menu', { name: `分组操作：${group.name}` })
+    await user.click(within(menu).getByRole('menuitem', { name: '删除分组' }))
+
+    expect(screen.getByRole('alertdialog', { name: '删除分组？' })).toBeTruthy()
+    expect(screen.getByText(/只有没有事项的分组可以删除/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '取消' }))
+    expect(screen.getByRole('button', { name: group.name })).toBeTruthy()
+  })
+
+  it('确认删除空分组后显示创建分组引导', async () => {
+    const { api, group } = makeApi()
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: `更多分组选项：${group.name}` }))
+    const menu = screen.getByRole('menu', { name: `分组操作：${group.name}` })
+    await user.click(within(menu).getByRole('menuitem', { name: '删除分组' }))
+    await user.click(screen.getByRole('button', { name: '确认删除' }))
+
+    expect(await screen.findByRole('heading', { name: '创建第一个分组' })).toBeTruthy()
+    expect(api.groups.delete).toHaveBeenCalledWith({ id: group.id })
+  })
+
+  it('分组含任务而被拒绝删除时保留分组并显示原因', async () => {
+    const { group } = makeApi()
+    const { api } = makeApi({
+      groups: {
+        ...makeApiGroupsEmpty(),
+        list: vi.fn(async () => ({ ok: true as const, data: [group] })),
+        delete: vi.fn(async () => ({
+          ok: false as const,
+          error: { code: 'GROUP_NOT_EMPTY' as const, message: '请先删除分组中的事项。' }
+        }))
+      }
+    })
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: `更多分组选项：${group.name}` }))
+    const menu = screen.getByRole('menu', { name: `分组操作：${group.name}` })
+    await user.click(within(menu).getByRole('menuitem', { name: '删除分组' }))
+    await user.click(screen.getByRole('button', { name: '确认删除' }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain('请先删除分组中的事项。')
+    expect(screen.getByRole('button', { name: group.name })).toBeTruthy()
+    expect(api.groups.delete).toHaveBeenCalledWith({ id: group.id })
+  })
+
   it('侧边栏可打开习惯页面', async () => {
     const { api } = makeApi()
     const user = userEvent.setup()

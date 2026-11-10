@@ -297,6 +297,8 @@ function App(): React.JSX.Element {
   })
   const [view, setView] = useState<View>('list')
   const [dialog, setDialog] = useState<Dialog>(null)
+  const [groupMenuId, setGroupMenuId] = useState<string | null>(null)
+  const groupMenuRef = useRef<HTMLDivElement>(null)
   const [reminderEnabled, setReminderEnabled] = useState(false)
   const [attachmentRootUnavailable, setAttachmentRootUnavailable] = useState(false)
   const [convertingItem, setConvertingItem] = useState(false)
@@ -625,6 +627,16 @@ function App(): React.JSX.Element {
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
   }, [quadrantMenu])
+
+  useEffect(() => {
+    if (!groupMenuId) return
+    groupMenuRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
+    const close = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setGroupMenuId(null)
+    }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [groupMenuId])
 
   useEffect(() => {
     if (
@@ -1679,6 +1691,44 @@ function App(): React.JSX.Element {
                   ↓
                 </button>
               </span>
+              <button
+                className="group-menu-trigger"
+                aria-label={`更多分组选项：${group.name}`}
+                aria-haspopup="menu"
+                aria-expanded={groupMenuId === group.id}
+                onClick={() => setGroupMenuId((current) => current === group.id ? null : group.id)}
+              >
+                ···
+              </button>
+              {groupMenuId === group.id && (
+                <div
+                  className="group-actions-menu"
+                  role="menu"
+                  aria-label={`分组操作：${group.name}`}
+                  ref={groupMenuRef}
+                >
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      setGroupMenuId(null)
+                      setError('')
+                      setDialog({ kind: 'group', group })
+                    }}
+                  >
+                    重命名
+                  </button>
+                  <button
+                    role="menuitem"
+                    className="danger-text"
+                    onClick={() => {
+                      setGroupMenuId(null)
+                      setDialog({ kind: 'delete-group', group })
+                    }}
+                  >
+                    删除分组
+                  </button>
+                </div>
+              )}
             </div>
           ))}
           {!loading && groups.length === 0 && (

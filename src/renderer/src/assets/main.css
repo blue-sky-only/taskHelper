@@ -178,6 +178,52 @@ input:focus-visible {
   cursor: grab;
   touch-action: none;
 }
+.group-menu-trigger {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  width: 26px;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.group-menu-trigger:hover,
+.group-menu-trigger[aria-expanded='true'] {
+  color: var(--ink);
+  background: var(--canvas);
+}
+.group-actions-menu {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% - 2px);
+  right: 2px;
+  display: grid;
+  min-width: 140px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(20 40 42 / 18%);
+}
+.group-actions-menu button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-size: 12px;
+}
+.group-actions-menu button:hover {
+  background: var(--canvas);
+}
 .order-drag-handle:active {
   cursor: grabbing;
 }
