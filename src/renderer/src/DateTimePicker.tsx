@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 interface DateTimePickerProps {
   name: string
@@ -34,6 +34,67 @@ function parts(value: string): { year: number; month: number; day: number; hour:
 
 function valueFrom(partsValue: ReturnType<typeof parts>): string {
   return `${partsValue.year}-${String(partsValue.month + 1).padStart(2, '0')}-${String(partsValue.day).padStart(2, '0')}T${String(partsValue.hour).padStart(2, '0')}:${String(partsValue.minute).padStart(2, '0')}`
+}
+
+const TIME_WHEEL_ROW_HEIGHT = 32
+
+interface TimeWheelProps {
+  label: string
+  value: number
+  maximum: number
+  onChange: (value: number) => void
+}
+
+function TimeWheel({ label, value, maximum, onChange }: TimeWheelProps): React.JSX.Element {
+  const wheelRef = useRef<HTMLDivElement>(null)
+  const formattedValue = String(value).padStart(2, '0')
+
+  useEffect(() => {
+    if (wheelRef.current) wheelRef.current.scrollTop = value * TIME_WHEEL_ROW_HEIGHT
+  }, [value])
+
+  function move(amount: number): void {
+    onChange(Math.max(0, Math.min(maximum, value + amount)))
+  }
+
+  return (
+    <div
+      ref={wheelRef}
+      className="date-time-wheel"
+      role="spinbutton"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={maximum}
+      aria-valuenow={value}
+      aria-valuetext={formattedValue}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          event.preventDefault()
+          move(event.key === 'ArrowUp' ? 1 : -1)
+        }
+      }}
+      onWheel={(event) => {
+        event.preventDefault()
+        if (event.deltaY !== 0) move(event.deltaY > 0 ? 1 : -1)
+      }}
+      onScroll={(event) => {
+        const centeredValue = Math.round(event.currentTarget.scrollTop / TIME_WHEEL_ROW_HEIGHT)
+        if (centeredValue !== value) onChange(Math.max(0, Math.min(maximum, centeredValue)))
+      }}
+    >
+      <div className="date-time-wheel-options" aria-hidden="true">
+        {Array.from({ length: maximum + 1 }, (_, option) => (
+          <div
+            key={option}
+            className={`date-time-wheel-option${option === value ? ' is-selected' : ''}`}
+          >
+            {String(option).padStart(2, '0')}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 export default function DateTimePicker({
@@ -135,24 +196,24 @@ export default function DateTimePicker({
             </div>
           </div>
           <div className="date-time-controls">
-            <div className="date-time-time-field">
-              <select
-                aria-label="小时"
-                value={String(draftParts.hour).padStart(2, '0')}
-                onChange={(event) => setDraft(valueFrom({ ...draftParts, hour: Number(event.target.value) }))}
-              >
-                {Array.from({ length: 24 }, (_, hour) => <option key={hour} value={String(hour).padStart(2, '0')}>{String(hour).padStart(2, '0')}</option>)}
-              </select>
+            <div className="date-time-wheel-group">
+              <span className="date-time-wheel-label">小时</span>
+              <TimeWheel
+                label="小时"
+                value={draftParts.hour}
+                maximum={23}
+                onChange={(hour) => setDraft(valueFrom({ ...draftParts, hour }))}
+              />
             </div>
-            <span aria-hidden="true">:</span>
-            <div className="date-time-time-field">
-              <select
-                aria-label="分钟"
-                value={String(draftParts.minute).padStart(2, '0')}
-                onChange={(event) => setDraft(valueFrom({ ...draftParts, minute: Number(event.target.value) }))}
-              >
-                {Array.from({ length: 60 }, (_, minute) => <option key={minute} value={String(minute).padStart(2, '0')}>{String(minute).padStart(2, '0')}</option>)}
-              </select>
+            <span className="date-time-time-separator" aria-hidden="true">:</span>
+            <div className="date-time-wheel-group">
+              <span className="date-time-wheel-label">分钟</span>
+              <TimeWheel
+                label="分钟"
+                value={draftParts.minute}
+                maximum={59}
+                onChange={(minute) => setDraft(valueFrom({ ...draftParts, minute }))}
+              />
             </div>
           </div>
           <footer className="date-time-actions">
