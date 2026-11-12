@@ -1581,6 +1581,17 @@ h1 {
 .habit-week-day.selected strong, .habit-week-day.today strong { color: var(--accent); }
 .habit-week-mark { color: transparent; font-size: 6px; }
 .habit-week-day.today .habit-week-mark { color: var(--accent); }
+
+.habit-week-day { position: relative; }
+.habit-week-progress { display: grid; width: 17px; height: 17px; place-items: center; border: 2px solid var(--line); border-radius: 50%; background: transparent; }
+.habit-week-progress[role="progressbar"] { border: 0; background: conic-gradient(var(--accent) var(--habit-progress), var(--line) 0); }
+.habit-week-progress[role="progressbar"]::after { width: 11px; height: 11px; border-radius: 50%; background: var(--surface); content: ''; }
+.habit-week-day.selected .habit-week-progress[role="progressbar"]::after { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.habit-week-progress.complete { border-color: var(--accent); color: var(--accent-contrast); background: var(--accent); font-size: 11px; font-weight: 700; line-height: 1; }
+.habit-week-tooltip { position: absolute; z-index: 5; top: calc(100% + 5px); left: 50%; display: grid; gap: 3px; width: max-content; max-width: min(240px, 80vw); padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); box-shadow: 0 4px 14px rgb(0 0 0 / 14%); font-size: 11px; line-height: 1.35; opacity: 0; pointer-events: none; transform: translate(-50%, -3px); transition: opacity 100ms ease, transform 100ms ease; }
+.habit-week-tooltip strong { color: var(--ink); font-size: 11px; white-space: nowrap; }
+.habit-week-tooltip span { color: var(--muted); white-space: nowrap; }
+.habit-week-day:hover .habit-week-tooltip, .habit-week-day:focus-visible .habit-week-tooltip { opacity: 1; transform: translate(-50%, 0); }
 .habits-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr); align-items: start; gap: 18px; }
 .habit-list { min-width: 0; }
 .habit-time-group { margin: 0 0 17px; }
@@ -2196,4 +2207,9 @@ h1 {
     grid-template-columns: 120px minmax(0, 1fr);
     gap: 12px;
   }
+}
+
+@media (max-width: 560px) {
+  .habit-week-progress { width: 15px; height: 15px; }
+  .habit-week-progress[role="progressbar"]::after { width: 9px; height: 9px; }
 }

@@ -31,6 +31,74 @@ function makeApi(overrides: Partial<TaskHelperApi['habits']> = {}): TaskHelperAp
 }
 
 describe('习惯打卡页面', () => {
+  it('按每天计划打卡的习惯显示日期进度、完整日期和无计划状态', async () => {
+    const today = new Date()
+    const weekStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay())
+    const dates = Array.from({ length: 3 }, (_, index) => {
+      const date = new Date(weekStart)
+      date.setDate(date.getDate() + index)
+      return date
+    })
+    const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    const makeHabit = (id: string, name: string, daysOfWeek: number[]): Habit => ({
+      id, name, icon: '📚', color: '#368A82', daysOfWeek, timeSlot: 'evening', archivedAt: null,
+      sortOrder: 0, createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z'
+    })
+    const first = makeHabit('habit-first', '每日阅读', [dates[0].getDay(), dates[1].getDay()])
+    const second = makeHabit('habit-second', '每日散步', [dates[0].getDay()])
+    const api = makeApi({
+      list: vi.fn(async () => ({ ok: true as const, data: [first, second] })),
+      listCheckIns: vi.fn(async () => ({ ok: true as const, data: [
+        { id: 'check-first-0', habitId: first.id, date: dateKey(dates[0]), createdAt: '2026-10-30T08:00:00.000Z' },
+        { id: 'check-first-1', habitId: first.id, date: dateKey(dates[1]), createdAt: '2026-10-30T08:00:00.000Z' }
+      ] }))
+    })
+
+    render(<HabitsPage api={api} />)
+
+    const dateButtons = screen.getByRole('region', { name: '本周日期' }).querySelectorAll<HTMLButtonElement>('.habit-week-day')
+    await waitFor(() => expect(screen.getByRole('progressbar', { name: /已完成 1 \/ 2/ })).toBeTruthy())
+    const partialProgress = screen.getByRole('progressbar', { name: /已完成 1 \/ 2/ })
+    expect(partialProgress.getAttribute('aria-valuenow')).toBe('1')
+    expect(partialProgress.getAttribute('aria-valuemax')).toBe('2')
+    expect(partialProgress.getAttribute('style')).toContain('50%')
+    expect(dateButtons[0].getAttribute('aria-label')).toContain(`${dates[0].getFullYear()}年${dates[0].getMonth() + 1}月${dates[0].getDate()}日`)
+    expect(dateButtons[0].querySelector('.habit-week-tooltip')?.textContent).toContain('已完成 1 / 2')
+    expect(dateButtons[1].getAttribute('aria-label')).toMatch(/全部完成/)
+    expect(dateButtons[1].querySelector('.habit-week-progress.complete')).toBeTruthy()
+    expect(dateButtons[2].getAttribute('aria-label')).toContain('当天无计划习惯')
+    expect(dateButtons[2].querySelector('.habit-week-progress.complete')).toBeNull()
+    expect(screen.queryAllByRole('progressbar')).toHaveLength(1)
+  })
+
+  it('归档视图只按当前展示的归档习惯汇总日期进度', async () => {
+    const today = new Date()
+    const weekStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay())
+    const date = new Date(weekStart)
+    const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    const makeHabit = (id: string, name: string, archivedAt: string | null): Habit => ({
+      id, name, icon: '📚', color: '#368A82', daysOfWeek: [date.getDay()], timeSlot: 'evening', archivedAt,
+      sortOrder: 0, createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z'
+    })
+    const active = makeHabit('habit-active', '进行中习惯', null)
+    const archived = makeHabit('habit-archived', '已归档习惯', '2026-10-30T00:00:00.000Z')
+    const api = makeApi({
+      list: vi.fn(async ({ includeArchived } = {}) => ({ ok: true as const, data: includeArchived ? [active, archived] : [active] })),
+      listCheckIns: vi.fn(async () => ({ ok: true as const, data: [
+        { id: 'check-active', habitId: active.id, date: dateKey, createdAt: '2026-10-30T08:00:00.000Z' }
+      ] }))
+    })
+    const user = userEvent.setup()
+
+    render(<HabitsPage api={api} />)
+    const dateButtons = screen.getByRole('region', { name: '本周日期' }).querySelectorAll<HTMLButtonElement>('.habit-week-day')
+    await waitFor(() => expect(dateButtons[0].getAttribute('aria-label')).toMatch(/已完成 1 \/ 1，全部完成/))
+    await user.click(screen.getByRole('button', { name: '已归档' }))
+
+    await waitFor(() => expect(screen.getByRole('progressbar', { name: /已完成 0 \/ 1/ })).toBeTruthy())
+    expect(screen.queryByRole('progressbar', { name: /已完成 1 \/ 2/ })).toBeNull()
+  })
+
   it('新建习惯表单在模态遮罩中打开并支持点击背景关闭', async () => {
     const user = userEvent.setup()
     render(<HabitsPage api={makeApi()} />)

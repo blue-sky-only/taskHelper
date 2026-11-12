@@ -34,6 +34,10 @@ function formatWeek(date: Date): string {
   return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long' }).format(date)
 }
 
+function formatFullDate(date: Date): string {
+  return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(date)
+}
+
 function defaultInput(): HabitInput {
   return { name: '', icon: '📚', color: '#368A82', daysOfWeek: [0, 1, 2, 3, 4, 5, 6], timeSlot: 'evening' }
 }
@@ -233,11 +237,33 @@ export default function HabitsPage({ api }: Props): React.JSX.Element {
             const key = dayKey(date)
             const selected = key === dayKey(selectedDate)
             const isToday = key === dayKey(today)
+            const plannedHabits = visibleHabits.filter((habit) => habit.daysOfWeek.includes(date.getDay()))
+            const completedCount = plannedHabits.filter((habit) => hasCheckIn(habit.id, date)).length
+            const plannedCount = plannedHabits.length
+            const progressText = plannedCount === 0
+              ? '当天无计划习惯'
+              : `已完成 ${completedCount} / ${plannedCount}${completedCount === plannedCount ? '，全部完成' : ''}`
+            const accessibleLabel = `${weekdays[date.getDay()]} ${formatFullDate(date)}${isToday ? '，今天' : ''}，${progressText}`
             return (
               <button key={key} className={`habit-week-day${selected ? ' selected' : ''}${isToday ? ' today' : ''}`} aria-pressed={selected}
-                aria-label={`${weekdays[date.getDay()]} ${date.getMonth() + 1}月${date.getDate()}日${isToday ? '，今天' : ''}`}
+                aria-label={accessibleLabel}
                 onClick={() => setSelectedDate(date)}>
-                <span>周{weekdays[date.getDay()]}</span><strong>{date.getDate()}</strong><span className="habit-week-mark" aria-hidden="true">●</span>
+                <span>周{weekdays[date.getDay()]}</span>
+                <strong>{date.getDate()}</strong>
+                {plannedCount === 0 ? (
+                  <span className="habit-week-progress no-plan" aria-hidden="true" />
+                ) : completedCount === plannedCount ? (
+                  <span className="habit-week-progress complete" aria-hidden="true">✓</span>
+                ) : (
+                  <span className="habit-week-progress" role="progressbar" aria-label={`${formatFullDate(date)}已完成 ${completedCount} / ${plannedCount}`}
+                    aria-valuemin={0} aria-valuemax={plannedCount} aria-valuenow={completedCount}
+                    style={{ '--habit-progress': `${(completedCount / plannedCount) * 100}%` } as React.CSSProperties} />
+                )}
+                <span className="habit-week-mark" aria-hidden="true">●</span>
+                <span className="habit-week-tooltip" aria-hidden="true">
+                  <strong>{formatFullDate(date)}</strong>
+                  <span>{progressText}</span>
+                </span>
               </button>
             )
           })}
