@@ -7,6 +7,7 @@ import { createAppDatabase } from './database'
 import { createGroupService } from './groups'
 import { createAttachmentWorkflow } from './attachment-workflow'
 import { createTaskMarkdownService } from './task-markdown'
+import { createTaskLinksService } from './task-links'
 
 describe('附件任务 Markdown 导出', () => {
   let directory: string | undefined
@@ -45,6 +46,25 @@ describe('附件任务 Markdown 导出', () => {
     const sourcePath = join(directory, '参考稿 #1.png')
     writeFileSync(sourcePath, 'png')
     await storage.addFilesToTask({ taskId: task.data.id, paths: [sourcePath] })
+    const links = createTaskLinksService(database)
+    const firstLink = links.create({
+      taskId: task.data.id,
+      title: '网页 [参考] (初稿)',
+      url: 'https://example.com/ref(a b)[x]',
+      note: '参考来源\n* 保持为备注文字'
+    })
+    const secondLink = links.create({
+      taskId: task.data.id,
+      title: '在线文档',
+      url: 'https://example.com/notes'
+    })
+    if (!firstLink.ok || !secondLink.ok) throw new Error('网络链接应创建成功')
+    database
+      .prepare('UPDATE task_links SET created_at = ? WHERE id = ?')
+      .run('2026-11-03T09:00:00.000Z', secondLink.data.id)
+    database
+      .prepare('UPDATE task_links SET created_at = ? WHERE id = ?')
+      .run('2026-11-03T10:00:00.000Z', firstLink.data.id)
     const markdown = createTaskMarkdownService(database)
 
     const rendered = markdown.render({ taskId: task.data.id })
@@ -57,7 +77,20 @@ describe('附件任务 Markdown 导出', () => {
     expect(rendered.data.content).toContain('整理视觉方向')
     expect(rendered.data.content).toContain('- [ ] 收集参考稿')
     expect(rendered.data.content).toContain('[参考稿 #1.png](files/参考稿%20%231.png)')
+    expect(rendered.data.content).toContain('### 网络链接')
+    expect(rendered.data.content).toContain('[在线文档](https://example.com/notes)')
+    expect(rendered.data.content).toContain('网页 \\[参考\\] (初稿)')
+    expect(rendered.data.content).toContain('https://example.com/ref%28a%20b%29%5Bx%5D')
+    expect(rendered.data.content).toContain('备注：参考来源')
+    expect(rendered.data.content.indexOf('[在线文档]')).toBeLessThan(
+      rendered.data.content.indexOf('网页 \\[参考\\]')
+    )
     expect(rendered.data.content).not.toContain(rootPath)
+    links.remove({ id: firstLink.data.id })
+    expect(markdown.render({ taskId: task.data.id })).toMatchObject({
+      ok: true,
+      data: { content: expect.not.stringContaining('网页 \\[参考\\]') }
+    })
 
     const written = await markdown.write({ taskId: task.data.id })
     if (!written.ok) throw new Error('任务 Markdown 文件应写入成功')

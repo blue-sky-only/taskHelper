@@ -39,6 +39,12 @@ type AttachmentRow = {
   relative_path: string
 }
 
+type TaskLinkRow = {
+  title: string
+  url: string
+  note: string
+}
+
 function failure<T>(code: ErrorCode, message: string): Result<T> {
   return { ok: false, error: { code, message } }
 }
@@ -59,6 +65,25 @@ function isSafeRelativePath(path: string): boolean {
 
 function escapeMarkdownLabel(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]')
+}
+
+function escapeMarkdownText(value: string): string {
+  return value.replace(/([\\`*_{}\[\]()#+\-.!>|~])/g, '\\$1')
+}
+
+function encodeExternalUrl(value: string): string | undefined {
+  try {
+    const url = new URL(value)
+    if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) return undefined
+    const encodeMarkdownCharacter = (character: string): string =>
+      `%${character.charCodeAt(0).toString(16).toUpperCase()}`
+    return url.href
+      .replace(/[()<>]/g, encodeMarkdownCharacter)
+      .replace(/\[/g, '%5B')
+      .replace(/\]/g, '%5D')
+  } catch {
+    return undefined
+  }
 }
 
 function formatDate(value: string): string {
@@ -114,8 +139,20 @@ export function createTaskMarkdownService(database: Database.Database): TaskMark
        WHERE task_id = ? ORDER BY created_at, id`
       )
       .all(task.id) as AttachmentRow[]
+    const taskLinks = database
+      .prepare(
+        `SELECT title, url, note FROM task_links
+       WHERE task_id = ? ORDER BY created_at, id`
+      )
+      .all(task.id) as TaskLinkRow[]
     if (attachments.some((attachment) => !isSafeRelativePath(attachment.relative_path)))
       return failure('VALIDATION', '资料文件路径无效，无法生成任务说明。')
+    const encodedTaskLinks = taskLinks.map((link) => ({
+      ...link,
+      encodedUrl: encodeExternalUrl(link.url)
+    }))
+    if (encodedTaskLinks.some((link) => !link.encodedUrl))
+      return failure('VALIDATION', '链接资料地址无效，无法生成任务说明。')
 
     const lines = [
       `# ${task.title}`,
@@ -146,11 +183,26 @@ export function createTaskMarkdownService(database: Database.Database): TaskMark
       )
     }
     lines.push('', '## 资料', '')
-    if (attachments.length === 0) lines.push('暂无资料。')
-    for (const attachment of attachments) {
-      lines.push(
-        `- [${escapeMarkdownLabel(attachment.file_name)}](${encodeRelativePath(attachment.relative_path)})`
-      )
+    if (attachments.length === 0 && taskLinks.length === 0) {
+      lines.push('暂无资料。')
+    } else {
+      if (attachments.length > 0) {
+        lines.push('### 本地文件', '')
+        for (const attachment of attachments) {
+          lines.push(
+            `- [${escapeMarkdownLabel(attachment.file_name)}](${encodeRelativePath(attachment.relative_path)})`
+          )
+        }
+      }
+      if (encodedTaskLinks.length > 0) {
+        lines.push('', '### 网络链接', '')
+        for (const link of encodedTaskLinks) {
+          lines.push(`- [${escapeMarkdownLabel(link.title)}](${link.encodedUrl})`)
+          if (link.note) {
+            lines.push(`  备注：${link.note.split(/\r?\n/).map(escapeMarkdownText).join('\n  ')}`)
+          }
+        }
+      }
     }
     lines.push('')
     return { ok: true, data: { relativePath: '任务说明.md', content: lines.join('\n') } }

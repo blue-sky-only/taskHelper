@@ -381,13 +381,21 @@ export function registerTaskHelperIpcHandlers(
   ipcMain.handle('task-links:list', (_event, input) =>
     taskLinks.list((input ?? {}) as { taskId: string })
   )
-  ipcMain.handle('task-links:create', (_event, input) =>
-    taskLinks.create((input ?? {}) as Parameters<typeof taskLinks.create>[0])
-  )
-  ipcMain.handle('task-links:update', (_event, input) =>
-    taskLinks.update((input ?? {}) as Parameters<typeof taskLinks.update>[0])
-  )
-  ipcMain.handle('task-links:remove', (_event, input) => taskLinks.remove(input ?? {}))
+  ipcMain.handle('task-links:create', async (_event, input) => {
+    const created = taskLinks.create((input ?? {}) as Parameters<typeof taskLinks.create>[0])
+    return created.ok ? syncTaskMarkdown(created, created.data.taskId) : created
+  })
+  ipcMain.handle('task-links:update', async (_event, input) => {
+    const updated = taskLinks.update((input ?? {}) as Parameters<typeof taskLinks.update>[0])
+    return updated.ok ? syncTaskMarkdown(updated, updated.data.taskId) : updated
+  })
+  ipcMain.handle('task-links:remove', async (_event, input) => {
+    const request = (input ?? {}) as { id: string }
+    const link = taskLinks.get(request)
+    if (!link.ok) return link
+    const removed = taskLinks.remove(request)
+    return removed.ok ? syncTaskMarkdown(removed, link.data.taskId) : removed
+  })
   ipcMain.handle('task-links:open', async (_event, input) => {
     if (!integrations.openExternal) {
       return { ok: false, error: { code: 'INTERNAL', message: '当前无法打开网络链接。' } }

@@ -873,9 +873,26 @@ describe('TaskHelper preload 与主进程业务接口', () => {
       url: 'https://example.com/product'
     })
     if (!link.ok) throw new Error('有效链接应创建成功')
+    expect(readFileSync(join(task.data.folderPath, '任务说明.md'), 'utf8')).toContain(
+      '[产品主页](https://example.com/product)'
+    )
+
+    const updatedLink = await api.taskLinks.update({
+      id: link.data.id,
+      title: '新版产品主页',
+      url: 'https://example.com/new-product',
+      note: '更新后的参考'
+    })
+    if (!updatedLink.ok) throw new Error('有效链接应更新成功')
+    expect(readFileSync(join(task.data.folderPath, '任务说明.md'), 'utf8')).toContain(
+      '[新版产品主页](https://example.com/new-product)'
+    )
+    expect(readFileSync(join(task.data.folderPath, '任务说明.md'), 'utf8')).toContain(
+      '备注：更新后的参考'
+    )
 
     expect(await api.taskLinks.open({ id: link.data.id })).toEqual({ ok: true, data: undefined })
-    expect(openExternal).toHaveBeenCalledWith('https://example.com/product')
+    expect(openExternal).toHaveBeenCalledWith('https://example.com/new-product')
     expect(await api.taskLinks.open({ id: 'missing-link' })).toMatchObject({
       ok: false,
       error: { code: 'NOT_FOUND' }
@@ -899,5 +916,35 @@ describe('TaskHelper preload 与主进程业务接口', () => {
       error: { code: 'VALIDATION' }
     })
     expect(openExternal).toHaveBeenCalledOnce()
+    database.prepare('DELETE FROM task_links WHERE id = ?').run('unsafe-link')
+
+    expect(await api.taskLinks.remove({ id: link.data.id })).toEqual({ ok: true, data: undefined })
+    expect(readFileSync(join(task.data.folderPath, '任务说明.md'), 'utf8')).not.toContain(
+      '新版产品主页'
+    )
+
+    const linkWithWarning = await api.taskLinks.create({
+      taskId: task.data.id,
+      title: '需要警告的链接',
+      url: 'https://example.com/warning'
+    })
+    if (!linkWithWarning.ok) throw new Error('有效链接应创建成功')
+    const invalidFolder = join(temporaryDirectory, '不是文件夹')
+    writeFileSync(invalidFolder, '占用路径')
+    database
+      .prepare('UPDATE attachment_tasks SET folder_path = ? WHERE id = ?')
+      .run(invalidFolder, task.data.id)
+    expect(
+      await api.taskLinks.update({
+        id: linkWithWarning.data.id,
+        title: '已保存但说明同步失败',
+        url: 'https://example.com/warning',
+        note: ''
+      })
+    ).toMatchObject({ ok: true, warning: expect.stringContaining('任务数据已保存') })
+    expect(await api.taskLinks.list({ taskId: task.data.id })).toMatchObject({
+      ok: true,
+      data: [{ title: '已保存但说明同步失败' }]
+    })
   })
 })
