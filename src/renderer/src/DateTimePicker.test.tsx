@@ -26,6 +26,49 @@ describe('日期和时间选择器', () => {
     expect(panel.textContent).toContain('2026年11月')
   })
 
+  it('选中日期后仍可通过月份箭头翻页', async () => {
+    const user = userEvent.setup()
+    render(<DateTimePicker name="dueAt" label="截止日期和时间" defaultValue="2026-12-09T17:17" />)
+
+    await user.click(screen.getByRole('textbox', { name: '截止日期和时间' }))
+    await user.click(screen.getByRole('button', { name: '2026年12月9日' }))
+    await user.click(screen.getByRole('button', { name: '下个月' }))
+
+    expect(screen.getByRole('region', { name: '选择截止日期和时间' }).textContent).toContain('2027年1月')
+    await user.click(screen.getByRole('button', { name: '上个月' }))
+    expect(screen.getByRole('region', { name: '选择截止日期和时间' }).textContent).toContain('2026年12月')
+  })
+
+  it('翻到没有31号的月份时保留原选择，选中有效日期后才改期', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(
+      <DateTimePicker
+        name="dueAt"
+        label="截止日期和时间"
+        defaultValue="2026-01-31T17:17"
+        onChange={onChange}
+      />
+    )
+
+    await user.click(screen.getByRole('textbox', { name: '截止日期和时间' }))
+    await user.click(screen.getByRole('button', { name: '下个月' }))
+
+    const february = screen.getByRole('region', { name: '选择截止日期和时间' })
+    expect(february.textContent).toContain('2026年2月')
+    expect(screen.getByRole('button', { name: '2026年2月28日' }).getAttribute('aria-pressed')).toBe('false')
+    expect((screen.getByRole('textbox', { name: '截止日期和时间' }) as HTMLInputElement).value).toBe('2026-01-31T17:17')
+
+    await user.click(screen.getByRole('button', { name: '上个月' }))
+    expect(screen.getByRole('button', { name: '2026年1月31日' }).getAttribute('aria-pressed')).toBe('true')
+    await user.click(screen.getByRole('button', { name: '下个月' }))
+
+    await user.click(screen.getByRole('button', { name: '2026年2月28日' }))
+    await user.click(screen.getByRole('button', { name: '确定' }))
+
+    expect(onChange).toHaveBeenCalledWith('2026-02-28T17:17')
+  })
+
   it('面板已打开时再次点击日期框仍保持可见', async () => {
     const user = userEvent.setup()
     render(<DateTimePicker name="dueAt" label="截止日期和时间" defaultValue="2026-11-12T17:17" />)

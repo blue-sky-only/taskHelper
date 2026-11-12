@@ -165,10 +165,15 @@ export default function DateTimePicker({
   const value = controlledValue ?? committedValue
   const [draft, setDraft] = useState(value || localValue(new Date()))
   const draftParts = parts(draft)
-  const visibleMonth = new Date(draftParts.year, draftParts.month, 1)
+  const [visibleMonth, setVisibleMonth] = useState(() => {
+    const initialParts = parts(value || localValue(new Date()))
+    return new Date(initialParts.year, initialParts.month, 1)
+  })
+  const visibleYear = visibleMonth.getFullYear()
+  const visibleMonthIndex = visibleMonth.getMonth()
   const monthLabel = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long' }).format(visibleMonth)
-  const firstDay = new Date(draftParts.year, draftParts.month, 1).getDay()
-  const daysInMonth = new Date(draftParts.year, draftParts.month + 1, 0).getDate()
+  const firstDay = new Date(visibleYear, visibleMonthIndex, 1).getDay()
+  const daysInMonth = new Date(visibleYear, visibleMonthIndex + 1, 0).getDate()
   const calendarDays = Array.from({ length: 42 }, (_, index) => {
     const day = index - firstDay + 1
     return day < 1 || day > daysInMonth ? null : day
@@ -177,7 +182,10 @@ export default function DateTimePicker({
 
   function openPicker(): void {
     if (open) return
-    setDraft(value || localValue(new Date()))
+    const nextDraft = value || localValue(new Date())
+    const nextParts = parts(nextDraft)
+    setDraft(nextDraft)
+    setVisibleMonth(new Date(nextParts.year, nextParts.month, 1))
     setOpen(true)
   }
 
@@ -215,13 +223,11 @@ export default function DateTimePicker({
   }, [open])
 
   function moveMonth(amount: number): void {
-    const nextMonth = new Date(draftParts.year, draftParts.month + amount, 1)
-    const nextDay = Math.min(draftParts.day, new Date(nextMonth.getFullYear(), nextMonth.getMonth() + 1, 0).getDate())
-    setDraft(valueFrom({ ...draftParts, year: nextMonth.getFullYear(), month: nextMonth.getMonth(), day: nextDay }))
+    setVisibleMonth(new Date(visibleYear, visibleMonthIndex + amount, 1))
   }
 
   function chooseDay(day: number): void {
-    setDraft(valueFrom({ ...draftParts, day }))
+    setDraft(valueFrom({ ...draftParts, year: visibleYear, month: visibleMonthIndex, day }))
   }
 
   return (
@@ -270,8 +276,8 @@ export default function DateTimePicker({
             <div className="date-time-days">
               {calendarDays.map((day, index) => {
                 if (day === null) return <span className="date-time-day-empty" key={`empty-${index}`} />
-                const dayValue = `${draftParts.year}-${String(draftParts.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-                const dateLabel = `${draftParts.year}年${draftParts.month + 1}月${day}日`
+                const dayValue = `${visibleYear}-${String(visibleMonthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+                const dateLabel = `${visibleYear}年${visibleMonthIndex + 1}月${day}日`
                 return (
                   <button
                     key={dayValue}
@@ -288,7 +294,17 @@ export default function DateTimePicker({
             </div>
             <div className="date-time-quick-actions">
               <button type="button" onClick={() => setDraft('')}>清除</button>
-              <button type="button" onClick={() => setDraft(localValue(new Date()))}>今天</button>
+              <button
+                type="button"
+                onClick={() => {
+                  const today = localValue(new Date())
+                  const todayParts = parts(today)
+                  setDraft(today)
+                  setVisibleMonth(new Date(todayParts.year, todayParts.month, 1))
+                }}
+              >
+                今天
+              </button>
             </div>
           </div>
           <div className="date-time-controls">
