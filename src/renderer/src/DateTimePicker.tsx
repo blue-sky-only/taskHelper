@@ -125,8 +125,8 @@ export default function DateTimePicker({
   const activeDate = valueFrom(draftParts).slice(0, 10)
 
   function openPicker(): void {
+    if (open) return
     setDraft(value || localValue(new Date()))
-    setPopoverPosition(null)
     setOpen(true)
   }
 

@@ -10,6 +10,22 @@ afterEach(() => {
 })
 
 describe('日期和时间选择器', () => {
+  it('面板已打开时再次点击日期框仍保持可见', async () => {
+    const user = userEvent.setup()
+    render(<DateTimePicker name="dueAt" label="截止日期和时间" defaultValue="2026-11-12T17:17" />)
+    const trigger = screen.getByRole('textbox', { name: '截止日期和时间' })
+
+    await user.click(trigger)
+    const panel = screen.getByRole('region', { name: '选择截止日期和时间' })
+    expect(panel.style.visibility).toBe('visible')
+
+    await user.click(trigger)
+
+    expect(panel.style.visibility).toBe('visible')
+    expect(panel.style.left).not.toBe('')
+    expect(panel.style.top).not.toBe('')
+  })
+
   it('日期面板脱离表单滚动区域并在窗口边缘内完整定位', async () => {
     const user = userEvent.setup()
     render(
