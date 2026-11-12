@@ -3,9 +3,41 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import DateTimePicker from './DateTimePicker'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('日期和时间选择器', () => {
+  it('日期面板脱离表单滚动区域并在窗口边缘内完整定位', async () => {
+    const user = userEvent.setup()
+    render(
+      <DateTimePicker
+        name="dueAt"
+        label="截止日期和时间"
+        defaultValue="2026-11-12T17:17"
+      />
+    )
+    const trigger = screen.getByRole('textbox', { name: '截止日期和时间' })
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+      x: 400, y: 500, left: 400, top: 500, right: 700, bottom: 540,
+      width: 300, height: 40, toJSON: () => ({})
+    } as DOMRect)
+    vi.stubGlobal('innerWidth', 600)
+    vi.stubGlobal('innerHeight', 640)
+
+    await user.click(trigger)
+
+    const panel = screen.getByRole('region', { name: '选择截止日期和时间' })
+    expect(panel.parentElement).toBe(document.body)
+    expect(panel.style.position).toBe('fixed')
+    expect(panel.style.left).toBe('136px')
+    expect(panel.style.top).toBe('92px')
+    expect(screen.getByRole('button', { name: '确定' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '取消' })).toBeTruthy()
+  })
+
   it('时间轮支持鼠标滚动与键盘调整', async () => {
     const user = userEvent.setup()
     render(

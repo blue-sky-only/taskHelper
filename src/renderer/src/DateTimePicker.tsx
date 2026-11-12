@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 interface DateTimePickerProps {
   name: string
@@ -36,7 +37,7 @@ function valueFrom(partsValue: ReturnType<typeof parts>): string {
   return `${partsValue.year}-${String(partsValue.month + 1).padStart(2, '0')}-${String(partsValue.day).padStart(2, '0')}T${String(partsValue.hour).padStart(2, '0')}:${String(partsValue.minute).padStart(2, '0')}`
 }
 
-const TIME_WHEEL_ROW_HEIGHT = 32
+const TIME_WHEEL_ROW_HEIGHT = 28
 
 interface TimeWheelProps {
   label: string
@@ -106,6 +107,9 @@ export default function DateTimePicker({
   required = false
 }: DateTimePickerProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const [popoverPosition, setPopoverPosition] = useState<React.CSSProperties | null>(null)
+  const triggerRef = useRef<HTMLInputElement>(null)
+  const popoverRef = useRef<HTMLElement>(null)
   const [committedValue, setCommittedValue] = useState(controlledValue ?? defaultValue)
   const value = controlledValue ?? committedValue
   const [draft, setDraft] = useState(value || localValue(new Date()))
@@ -122,8 +126,42 @@ export default function DateTimePicker({
 
   function openPicker(): void {
     setDraft(value || localValue(new Date()))
+    setPopoverPosition(null)
     setOpen(true)
   }
+
+  useLayoutEffect(() => {
+    if (!open) return
+
+    function positionPopover(): void {
+      const trigger = triggerRef.current
+      const popover = popoverRef.current
+      if (!trigger || !popover) return
+
+      const bounds = trigger.getBoundingClientRect()
+      const viewportPadding = 12
+      const panelWidth = Math.min(452, window.innerWidth - viewportPadding * 2)
+      const panelHeight = Math.min(popover.offsetHeight || 400, window.innerHeight - viewportPadding * 2)
+      const left = Math.max(
+        viewportPadding,
+        Math.min(bounds.left, window.innerWidth - panelWidth - viewportPadding)
+      )
+      const below = bounds.bottom + 8
+      const top = below + panelHeight <= window.innerHeight - viewportPadding
+        ? below
+        : Math.max(viewportPadding, bounds.top - panelHeight - 8)
+
+      setPopoverPosition({ position: 'fixed', left, top })
+    }
+
+    positionPopover()
+    window.addEventListener('resize', positionPopover)
+    window.addEventListener('scroll', positionPopover, true)
+    return () => {
+      window.removeEventListener('resize', positionPopover)
+      window.removeEventListener('scroll', positionPopover, true)
+    }
+  }, [open])
 
   function moveMonth(amount: number): void {
     const nextMonth = new Date(draftParts.year, draftParts.month + amount, 1)
@@ -139,6 +177,7 @@ export default function DateTimePicker({
     <div className="date-time-picker">
       <input
         name={name}
+        ref={triggerRef}
         className="date-time-trigger"
         type="text"
         aria-label={label}
@@ -160,8 +199,14 @@ export default function DateTimePicker({
           }
         }}
       />
-      {open && (
-        <section className="date-time-popover" role="region" aria-label={`选择${label}`}>
+      {open && createPortal(
+        <section
+          ref={popoverRef}
+          className="date-time-popover"
+          role="region"
+          aria-label={`选择${label}`}
+          style={{ ...popoverPosition, visibility: popoverPosition ? 'visible' : 'hidden' }}
+        >
           <div className="date-time-calendar">
             <header className="date-time-month">
               <button type="button" aria-label="上个月" onClick={() => moveMonth(-1)}>‹</button>
@@ -230,7 +275,8 @@ export default function DateTimePicker({
               确定
             </button>
           </footer>
-        </section>
+        </section>,
+        document.body
       )}
     </div>
   )

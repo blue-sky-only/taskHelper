@@ -1320,20 +1320,19 @@ h1 {
   color: var(--muted);
 }
 .date-time-popover {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 8px);
-  left: 0;
+  position: fixed;
+  z-index: 30;
   display: grid;
-  grid-template-columns: minmax(280px, 1fr) 150px;
-  gap: 16px;
-  width: min(640px, calc(100vw - 32px));
-  max-height: min(76vh, 520px);
+  grid-template-columns: minmax(0, 1fr) 140px;
+  align-items: center;
+  gap: 12px;
+  width: min(452px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
   min-width: 0;
-  overflow-y: auto;
-  padding: 16px;
+  overflow: hidden;
+  padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 9px;
   color: var(--ink);
   background: var(--surface);
   box-shadow: 0 12px 32px #0002;
@@ -1349,12 +1348,14 @@ h1 {
 }
 .date-time-month {
   justify-content: space-between;
-  margin-bottom: 12px;
+  min-height: 30px;
+  margin-bottom: 6px;
+  font-size: 13px;
 }
 .date-time-month button,
 .date-time-quick-actions button {
   border: 0;
-  padding: 5px 8px;
+  padding: 4px 7px;
   color: var(--accent);
   background: transparent;
   cursor: pointer;
@@ -1363,23 +1364,26 @@ h1 {
 .date-time-days {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
+  gap: 2px;
   text-align: center;
 }
 .date-time-weekdays {
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: 12px;
 }
 .date-time-days button,
 .date-time-day-empty {
   display: grid;
-  aspect-ratio: 1;
+  width: 100%;
+  height: 32px;
   place-items: center;
   border: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--ink);
   background: transparent;
+  font: inherit;
+  font-size: 13px;
 }
 .date-time-days button {
   cursor: pointer;
@@ -1393,36 +1397,37 @@ h1 {
 }
 .date-time-quick-actions {
   justify-content: space-between;
-  margin-top: 10px;
+  margin-top: 7px;
   border-top: 1px solid var(--line);
-  padding-top: 8px;
+  padding-top: 6px;
+  font-size: 12px;
 }
 .date-time-controls {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   align-self: start;
-  padding-top: 28px;
+  padding-top: 24px;
 }
 .date-time-wheel-group {
   display: grid;
   justify-items: center;
-  gap: 8px;
-  min-width: 58px;
+  gap: 5px;
+  min-width: 48px;
 }
 .date-time-wheel-label {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .date-time-time-separator {
   align-self: center;
-  margin-top: 19px;
+  margin-top: 17px;
   color: var(--muted);
 }
 .date-time-wheel {
-  width: 56px;
-  height: 160px;
+  width: 48px;
+  height: 140px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-snap-type: y mandatory;
@@ -1441,11 +1446,11 @@ h1 {
   display: none;
 }
 .date-time-wheel-options {
-  padding-block: 64px;
+  padding-block: 56px;
 }
 .date-time-wheel-option {
   display: grid;
-  height: 32px;
+  height: 28px;
   place-items: center;
   border-radius: 5px;
   color: var(--muted);
@@ -1471,18 +1476,28 @@ h1 {
   justify-content: flex-end;
   gap: 8px;
   border-top: 1px solid var(--line);
-  padding-top: 12px;
+  padding-top: 8px;
 }
-@media (max-width: 600px) {
+@media (max-height: 560px) {
   .date-time-popover {
-    grid-template-columns: minmax(0, 1fr);
-    width: min(420px, calc(100vw - 32px));
-    max-height: 70vh;
+    gap: 8px;
+    padding: 8px;
+  }
+  .date-time-days button,
+  .date-time-day-empty {
+    height: 27px;
+  }
+  .date-time-wheel {
+    height: 112px;
+  }
+  .date-time-wheel-options {
+    padding-block: 42px;
+  }
+  .date-time-wheel-option {
+    height: 28px;
   }
   .date-time-controls {
-    grid-row: 2;
-    justify-content: flex-start;
-    padding-top: 0;
+    padding-top: 18px;
   }
 }
 .dialog textarea {
