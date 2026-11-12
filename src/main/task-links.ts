@@ -5,6 +5,7 @@ import type { ErrorCode, Result } from './groups'
 
 export interface TaskLinksService {
   list(input: { taskId: string }): Result<TaskLink[]>
+  get(input: { id: string }): Result<TaskLink>
   create(input: TaskLinkInput): Result<TaskLink>
   update(input: { id: string; title: string; url: string; note: string }): Result<TaskLink>
   remove(input: { id: string }): Result<void>
@@ -81,12 +82,21 @@ export function createTaskLinksService(database: Database.Database): TaskLinksSe
       return { ok: true, data: rows.map(toTaskLink) }
     },
 
+    get(input): Result<TaskLink> {
+      if (typeof input?.id !== 'string' || !input.id.trim())
+        return failure('VALIDATION', '请选择一个链接资料。')
+      const link = getLink(input.id)
+      return link ? { ok: true, data: link } : failure('NOT_FOUND', '找不到这个链接资料。')
+    },
+
     create(input): Result<TaskLink> {
       const normalized = normalizeLink(input ?? {})
       if (!normalized) return failure('VALIDATION', '请输入标题和有效的 HTTP 或 HTTPS 网址。')
       if (typeof input?.taskId !== 'string' || !input.taskId.trim())
         return failure('VALIDATION', '请选择一个附件任务。')
-      const task = database.prepare('SELECT id FROM attachment_tasks WHERE id = ?').get(input.taskId)
+      const task = database
+        .prepare('SELECT id FROM attachment_tasks WHERE id = ?')
+        .get(input.taskId)
       if (!task) return failure('NOT_FOUND', '找不到这个附件任务。')
 
       const timestamp = new Date().toISOString()
@@ -96,7 +106,15 @@ export function createTaskLinksService(database: Database.Database): TaskLinksSe
           `INSERT INTO task_links (id, task_id, title, url, note, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(id, input.taskId, normalized.title, normalized.url, normalized.note, timestamp, timestamp)
+        .run(
+          id,
+          input.taskId,
+          normalized.title,
+          normalized.url,
+          normalized.note,
+          timestamp,
+          timestamp
+        )
       const link = getLink(id)
       return link ? { ok: true, data: link } : failure('INTERNAL', '链接资料保存后无法读取。')
     },

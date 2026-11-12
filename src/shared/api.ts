@@ -363,6 +363,13 @@ export interface TaskHelperApi {
     remove(input: { id: string }): Promise<ApiResult<void>>
     openTaskFolder(input: { taskId: string }): Promise<ApiResult<void>>
   }
+  taskLinks: {
+    list(input: { taskId: string }): Promise<ApiResult<TaskLink[]>>
+    create(input: TaskLinkInput): Promise<ApiResult<TaskLink>>
+    update(input: { id: string; title: string; url: string; note: string }): Promise<ApiResult<TaskLink>>
+    remove(input: { id: string }): Promise<ApiResult<void>>
+    open(input: { id: string }): Promise<ApiResult<void>>
+  }
   tags: {
     list(): Promise<ApiResult<Tag[]>>
     create(input: { name: string; color: string }): Promise<ApiResult<Tag>>
@@ -547,6 +554,13 @@ export function createTaskHelperApi(
       showInFolder: (input) => invoke('files:show-in-folder', input) as Promise<ApiResult<void>>,
       remove: (input) => invoke('files:remove', input) as Promise<ApiResult<void>>,
       openTaskFolder: (input) => invoke('files:open-task-folder', input) as Promise<ApiResult<void>>
+    },
+    taskLinks: {
+      list: (input) => invoke('task-links:list', input) as Promise<ApiResult<TaskLink[]>>,
+      create: (input) => invoke('task-links:create', input) as Promise<ApiResult<TaskLink>>,
+      update: (input) => invoke('task-links:update', input) as Promise<ApiResult<TaskLink>>,
+      remove: (input) => invoke('task-links:remove', input) as Promise<ApiResult<void>>,
+      open: (input) => invoke('task-links:open', input) as Promise<ApiResult<void>>
     },
     tags: {
       list: () => invoke('tags:list') as Promise<ApiResult<Tag[]>>,

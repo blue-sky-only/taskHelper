@@ -44,6 +44,7 @@
 ### Task 1：链接资料数据模型与服务
 
 **文件：**
+
 - 修改：`src/main/database.ts`
 - 新建：`src/main/task-links.ts`
 - 修改：`src/shared/api.ts`（定义主进程服务和 renderer 共用的资料类型）
@@ -51,6 +52,7 @@
 - 新建：`src/main/task-links.test.ts`
 
 **接口：**
+
 - `TaskLinkInput = { taskId: string; title: string; url: string; note?: string }`
 - `TaskLink = TaskLinkInput & { id: string; note: string; createdAt: string; updatedAt: string }`
 - `createTaskLinksService(database)` 提供 `list({ taskId })`、`create(input)`、`update({ id, title, url, note })`、`remove({ id })`。
@@ -79,17 +81,22 @@
 ### Task 2：类型化 API、IPC 与外部打开
 
 **文件：**
+
 - 修改：`src/shared/api.ts`
 - 修改：`src/main/ipc/index.ts`
 - 修改：`src/shared/api.test.ts`
 - 修改：`src/main/taskhelper-ipc.test.ts`
+- 修改：`src/main/task-links.ts`、`src/main/task-links.test.ts`（按链接 ID 读取链接及其所属任务）
 
 **接口：**
+
 - `TaskHelperApi.taskLinks.list({ taskId }): Promise<ApiResult<TaskLink[]>>`
 - `TaskHelperApi.taskLinks.create(input): Promise<ApiResult<TaskLink>>`
 - `TaskHelperApi.taskLinks.update(input: { id; title; url; note }): Promise<ApiResult<TaskLink>>`
 - `TaskHelperApi.taskLinks.remove({ id }): Promise<ApiResult<void>>`
 - `TaskHelperApi.taskLinks.open({ id }): Promise<ApiResult<void>>`
+- 主进程服务增加 `get({ id }): Result<TaskLink>`，供打开链接时安全读取并校验存储地址。
+- `IpcIntegrations.openExternal(url)` 注入系统默认浏览器打开能力。
 - IPC 通道：`task-links:list|create|update|remove|open`。
 
 - [ ] **步骤 1：先写共享 API 映射测试**
@@ -113,12 +120,14 @@
 ### Task 3：任务说明 Markdown 导出
 
 **文件：**
+
 - 修改：`src/main/task-markdown.ts`
 - 修改：`src/main/ipc/index.ts`
 - 修改：`src/main/task-markdown.test.ts`
 - 修改：`src/main/taskhelper-ipc.test.ts`
 
 **接口：**
+
 - Markdown 渲染从 `task_links` 读取 `title`、`url`、`note`，按创建顺序输出。
 - 链接标题使用 Markdown 标签转义；目标 URL 对 Markdown 易混淆字符进行编码；备注按纯文本行渲染并转义结构字符。
 - IPC 创建、更新、删除成功后写任务说明；写入失败时返回保存成功并附带警告。
@@ -141,6 +150,7 @@
 ### Task 4：资料区链接管理界面和文档
 
 **文件：**
+
 - 修改：`src/renderer/src/App.tsx`
 - 修改：`src/renderer/src/App.css`
 - 修改：`src/renderer/src/App.test.tsx`
@@ -148,6 +158,7 @@
 - 修改：`DESIGN.md`
 
 **界面行为：**
+
 - “添加资料”弹出“添加文件”和“添加网络链接”入口；文件入口复用原有选择文件流程。
 - 点击“添加网络链接”打开包含标题、网址、备注的紧凑表单；编辑复用同一表单。
 - 文件和链接按创建时间合并显示；链接显示标题、可访问的网址/备注文本、打开、编辑、删除操作。

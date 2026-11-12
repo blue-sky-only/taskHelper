@@ -90,6 +90,7 @@ app.whenReady().then(() => {
       openPath: (path) => shell.openPath(path),
       showItemInFolder: (path) => shell.showItemInFolder(path)
     },
+    openExternal: (url) => shell.openExternal(url),
     clipboard,
     launchAtLogin: {
       get: () => app.getLoginItemSettings().openAtLogin,
@@ -105,8 +106,7 @@ app.whenReady().then(() => {
     platform: process.platform,
     window,
     app,
-    createTray: () =>
-      new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 })),
+    createTray: () => new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 })),
     setTrayMenu: (tray, actions) => {
       const menu = Menu.buildFromTemplate(actions.map(({ label, click }) => ({ label, click })))
       const nativeTray = tray as Tray

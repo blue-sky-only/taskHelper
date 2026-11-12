@@ -91,6 +91,27 @@ describe('preload 提醒事件接口', () => {
     expect(invoke).toHaveBeenCalledWith('calendar:list', input)
   })
 
+  it('通过类型化 API 管理附件任务网络链接资料', async () => {
+    const invoke = vi.fn(async () => ({ ok: true as const, data: [] }))
+    const api = createTaskHelperApi(invoke)
+    const input = { taskId: 'task-1', title: '产品说明', url: 'https://example.com', note: '参考' }
+    const update = { id: 'link-1', title: '新版说明', url: 'https://example.com/new', note: '' }
+
+    await api.taskLinks.list({ taskId: input.taskId })
+    await api.taskLinks.create(input)
+    await api.taskLinks.update(update)
+    await api.taskLinks.remove({ id: 'link-1' })
+    await api.taskLinks.open({ id: 'link-1' })
+
+    expect(invoke.mock.calls).toEqual([
+      ['task-links:list', { taskId: 'task-1' }],
+      ['task-links:create', input],
+      ['task-links:update', update],
+      ['task-links:remove', { id: 'link-1' }],
+      ['task-links:open', { id: 'link-1' }]
+    ])
+  })
+
   it('将通知列表变化事件交给界面，并返回解绑操作', () => {
     let receive: (() => void) | undefined
     const unsubscribe = vi.fn()

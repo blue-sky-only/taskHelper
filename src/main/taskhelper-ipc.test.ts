@@ -3,7 +3,7 @@ import type { IpcMain } from 'electron'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTaskHelperApi } from '../shared/api'
 import { createAppDatabase } from './database'
 import { registerTaskHelperIpcHandlers } from './ipc'
@@ -317,7 +317,9 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     if (!task.ok) throw new Error('附件任务应创建成功')
     const invalidFolder = join(temporaryDirectory, '不是文件夹')
     writeFileSync(invalidFolder, '占用路径')
-    database.prepare('UPDATE attachment_tasks SET folder_path = ? WHERE id = ?').run(invalidFolder, task.data.id)
+    database
+      .prepare('UPDATE attachment_tasks SET folder_path = ? WHERE id = ?')
+      .run(invalidFolder, task.data.id)
 
     const subtask = await api.subtasks.create({
       taskId: task.data.id,
@@ -327,7 +329,9 @@ describe('TaskHelper preload 与主进程业务接口', () => {
     })
 
     expect(subtask).toMatchObject({ ok: true, warning: expect.stringContaining('任务数据已保存') })
-    expect(database.prepare('SELECT title FROM attachment_subtasks WHERE task_id = ?').get(task.data.id)).toEqual({ title: '已保存子任务' })
+    expect(
+      database.prepare('SELECT title FROM attachment_subtasks WHERE task_id = ?').get(task.data.id)
+    ).toEqual({ title: '已保存子任务' })
   })
 
   it('通过 preload 和 IPC 保存事项顺序并查询全局日历', async () => {
@@ -824,5 +828,76 @@ describe('TaskHelper preload 与主进程业务接口', () => {
       ok: true,
       data: { title: '标签关联测试' }
     })
+  })
+
+  it('通过 IPC 打开有效的网络链接，并拒绝未知链接或危险协议', async () => {
+    temporaryDirectory = mkdtempSync(join(tmpdir(), 'taskhelper-link-open-ipc-'))
+    const rootPath = join(temporaryDirectory, 'attachments')
+    mkdirSync(rootPath)
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const openExternal = vi.fn(async () => undefined)
+    const ipcMain = {
+      handle(channel: string, handler: (...args: unknown[]) => unknown): void {
+        handlers.set(channel, handler)
+      }
+    } as unknown as Pick<IpcMain, 'handle'>
+    registerTaskHelperIpcHandlers(ipcMain, database, {
+      attachmentFiles: {
+        chooseRootDirectory: async () => rootPath,
+        chooseFiles: async () => [],
+        openPath: async () => '',
+        showItemInFolder: () => undefined
+      },
+      openExternal
+    })
+    const api = createTaskHelperApi(async (channel, ...args) => {
+      const handler = handlers.get(channel)
+      if (!handler) throw new Error(`缺少 IPC 处理器：${channel}`)
+      return handler({}, ...args)
+    })
+    await api.files.chooseRootDirectory()
+    const group = await api.groups.create({ name: '链接资料' })
+    if (!group.ok) throw new Error('分组应创建成功')
+    const task = await api.attachmentTasks.create({
+      groupId: group.data.id,
+      title: '网页参考',
+      introduction: '',
+      content: '',
+      dueAt: '2026-11-14T09:00:00.000Z',
+      reminderAt: null
+    })
+    if (!task.ok) throw new Error('附件任务应创建成功')
+    const link = await api.taskLinks.create({
+      taskId: task.data.id,
+      title: '产品主页',
+      url: 'https://example.com/product'
+    })
+    if (!link.ok) throw new Error('有效链接应创建成功')
+
+    expect(await api.taskLinks.open({ id: link.data.id })).toEqual({ ok: true, data: undefined })
+    expect(openExternal).toHaveBeenCalledWith('https://example.com/product')
+    expect(await api.taskLinks.open({ id: 'missing-link' })).toMatchObject({
+      ok: false,
+      error: { code: 'NOT_FOUND' }
+    })
+
+    database
+      .prepare(
+        `INSERT INTO task_links (id, task_id, title, url, note, created_at, updated_at)
+         VALUES (?, ?, ?, ?, '', ?, ?)`
+      )
+      .run(
+        'unsafe-link',
+        task.data.id,
+        '危险链接',
+        'javascript:alert(1)',
+        new Date().toISOString(),
+        new Date().toISOString()
+      )
+    expect(await api.taskLinks.open({ id: 'unsafe-link' })).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION' }
+    })
+    expect(openExternal).toHaveBeenCalledOnce()
   })
 })

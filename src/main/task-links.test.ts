@@ -47,6 +47,7 @@ describe('附件任务网络链接资料', () => {
       note: '功能参考'
     })
     if (!created.ok) throw new Error('有效链接应创建成功')
+    expect(links.get({ id: created.data.id })).toEqual(created)
 
     expect(links.list({ taskId })).toMatchObject({
       ok: true,

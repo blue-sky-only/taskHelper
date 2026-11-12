@@ -14,6 +14,7 @@ import { createGroupService, type Result } from '../groups'
 import { createReminderService, type ReminderScheduler } from '../reminders'
 import { createSettingsService } from '../settings'
 import { createTaskMarkdownService } from '../task-markdown'
+import { createTaskLinksService } from '../task-links'
 import { createTagService } from '../tags'
 import { createTemporaryItemService } from '../temporary-items'
 import { registerGroupIpcHandlers } from './groups'
@@ -30,6 +31,7 @@ export interface IpcIntegrations {
     openPath(path: string): Promise<string>
     showItemInFolder(path: string): void
   }
+  openExternal?: (url: string) => Promise<void>
   clipboard?: Pick<Electron.Clipboard, 'read'>
 }
 
@@ -51,6 +53,7 @@ export function registerTaskHelperIpcHandlers(
   const attachmentStorage = createAttachmentStorageService(database)
   const attachmentWorkflow = createAttachmentWorkflow(database, attachmentStorage)
   const taskMarkdown = createTaskMarkdownService(database)
+  const taskLinks = createTaskLinksService(database)
   const tags = createTagService(database)
 
   async function syncTaskMarkdown<T>(result: Result<T>, taskId: string): Promise<Result<T>> {
@@ -375,6 +378,41 @@ export function registerTaskHelperIpcHandlers(
   ipcMain.handle('files:preview-image', (_event, input) =>
     attachmentStorage.previewImage((input ?? {}) as { id: string })
   )
+  ipcMain.handle('task-links:list', (_event, input) =>
+    taskLinks.list((input ?? {}) as { taskId: string })
+  )
+  ipcMain.handle('task-links:create', (_event, input) =>
+    taskLinks.create((input ?? {}) as Parameters<typeof taskLinks.create>[0])
+  )
+  ipcMain.handle('task-links:update', (_event, input) =>
+    taskLinks.update((input ?? {}) as Parameters<typeof taskLinks.update>[0])
+  )
+  ipcMain.handle('task-links:remove', (_event, input) => taskLinks.remove(input ?? {}))
+  ipcMain.handle('task-links:open', async (_event, input) => {
+    if (!integrations.openExternal) {
+      return { ok: false, error: { code: 'INTERNAL', message: '当前无法打开网络链接。' } }
+    }
+    const link = taskLinks.get((input ?? {}) as { id: string })
+    if (!link.ok) return link
+    let parsed: URL
+    try {
+      parsed = new URL(link.data.url)
+    } catch {
+      return { ok: false, error: { code: 'VALIDATION', message: '链接地址无效，无法打开。' } }
+    }
+    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) {
+      return {
+        ok: false,
+        error: { code: 'VALIDATION', message: '仅支持打开 HTTP 或 HTTPS 链接。' }
+      }
+    }
+    try {
+      await integrations.openExternal(link.data.url)
+      return { ok: true, data: undefined }
+    } catch {
+      return { ok: false, error: { code: 'INTERNAL', message: '无法打开网络链接。' } }
+    }
+  })
   ipcMain.handle('files:open-task-folder', async (_event, input) => {
     if (!integrations.attachmentFiles) {
       return { ok: false, error: { code: 'INTERNAL', message: '当前无法打开任务文件夹。' } }
