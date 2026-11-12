@@ -126,10 +126,11 @@ describe('本机 SQLite 持久化', () => {
         'focus_active',
         'focus_sessions',
         'habits',
-        'habit_check_ins'
+        'habit_check_ins',
+        'task_links'
       ])
     )
-    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     for (const table of ['temporary_items', 'attachment_tasks', 'attachment_subtasks']) {
       expect(
         (upgraded.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(
@@ -159,5 +160,47 @@ describe('本机 SQLite 持久化', () => {
       data: [{ id: item.id, title: '既有临时事项' }]
     })
     upgraded.close()
+  })
+
+  it('创建链接资料表并在删除所属附件任务时级联清理', () => {
+    directory = mkdtempSync(join(tmpdir(), 'taskhelper-task-links-migration-'))
+    const database = createAppDatabase(join(directory, 'taskhelper.sqlite'))
+    const group = createGroupService(database).create({ name: '项目' })
+    if (!group.ok) throw new Error('有效分组应创建成功')
+
+    database
+      .prepare(
+        `INSERT INTO attachment_tasks
+          (id, group_id, title, introduction, content, due_at, reminder_at, completed_at, archived_at, folder_path, created_at, updated_at)
+         VALUES (?, ?, ?, '', '', ?, NULL, NULL, NULL, ?, ?, ?)`
+      )
+      .run(
+        'link-task',
+        group.data.id,
+        '参考资料',
+        '2026-11-14T09:00:00.000Z',
+        join(directory, 'task'),
+        '2026-11-13T09:00:00.000Z',
+        '2026-11-13T09:00:00.000Z'
+      )
+    database
+      .prepare(
+        `INSERT INTO task_links (id, task_id, title, url, note, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        'link-1',
+        'link-task',
+        '项目文档',
+        'https://example.com',
+        '',
+        '2026-11-13T09:00:00.000Z',
+        '2026-11-13T09:00:00.000Z'
+      )
+
+    database.prepare('DELETE FROM attachment_tasks WHERE id = ?').run('link-task')
+
+    expect(database.prepare('SELECT id FROM task_links').all()).toEqual([])
+    database.close()
   })
 })

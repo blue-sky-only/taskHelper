@@ -73,6 +73,20 @@ export interface Attachment {
   createdAt: string
 }
 
+export interface TaskLinkInput {
+  taskId: string
+  title: string
+  url: string
+  note?: string
+}
+
+export interface TaskLink extends TaskLinkInput {
+  id: string
+  note: string
+  createdAt: string
+  updatedAt: string
+}
+
 export interface Tag {
   id: string
   name: string

@@ -343,5 +343,28 @@ export function createAppDatabase(filename: string): Database.Database {
     })()
   }
 
+  const taskLinkMigration = database
+    .prepare('SELECT version FROM schema_migrations WHERE version = 10')
+    .get()
+  if (!taskLinkMigration) {
+    database.transaction(() => {
+      database.exec(`
+        CREATE TABLE task_links (
+          id TEXT PRIMARY KEY,
+          task_id TEXT NOT NULL REFERENCES attachment_tasks(id) ON DELETE CASCADE,
+          title TEXT NOT NULL,
+          url TEXT NOT NULL,
+          note TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX task_links_task_idx ON task_links(task_id, created_at, id);
+      `)
+      database
+        .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (10, ?)')
+        .run(new Date().toISOString())
+    })()
+  }
+
   return database
 }
