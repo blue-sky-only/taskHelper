@@ -11,6 +11,21 @@ afterEach(() => {
 })
 
 describe('日期和时间选择器', () => {
+  it('点击上个月和下个月可以切换日历月份', async () => {
+    const user = userEvent.setup()
+    render(<DateTimePicker name="dueAt" label="截止日期和时间" defaultValue="2026-11-12T17:17" />)
+
+    await user.click(screen.getByRole('textbox', { name: '截止日期和时间' }))
+    const panel = screen.getByRole('region', { name: '选择截止日期和时间' })
+    expect(panel.textContent).toContain('2026年11月')
+
+    await user.click(screen.getByRole('button', { name: '上个月' }))
+    expect(panel.textContent).toContain('2026年10月')
+
+    await user.click(screen.getByRole('button', { name: '下个月' }))
+    expect(panel.textContent).toContain('2026年11月')
+  })
+
   it('面板已打开时再次点击日期框仍保持可见', async () => {
     const user = userEvent.setup()
     render(<DateTimePicker name="dueAt" label="截止日期和时间" defaultValue="2026-11-12T17:17" />)
@@ -73,8 +88,11 @@ describe('日期和时间选择器', () => {
     expect(hourWheel.getAttribute('aria-valuenow')).toBe('18')
 
     hourWheel.focus()
-    await user.keyboard('{ArrowDown}')
+    await user.keyboard('{ArrowUp}')
     expect(hourWheel.getAttribute('aria-valuenow')).toBe('17')
+
+    await user.keyboard('{ArrowDown}')
+    expect(hourWheel.getAttribute('aria-valuenow')).toBe('18')
 
     fireEvent.wheel(minuteWheel, { deltaY: -100 })
     expect(minuteWheel.getAttribute('aria-valuenow')).toBe('16')
@@ -181,8 +199,7 @@ describe('日期和时间选择器', () => {
     expect(minuteWheel.getAttribute('aria-valuenow')).toBe('18')
   })
 
-  it('小时和分钟的最小值不循环到最大值', async () => {
-    const user = userEvent.setup()
+  it('小时和分钟的最小值不循环到最大值', () => {
     render(
       <DateTimePicker
         name="dueAt"
@@ -191,20 +208,17 @@ describe('日期和时间选择器', () => {
       />
     )
 
-    await user.click(screen.getByRole('textbox', { name: '截止日期和时间' }))
+    fireEvent.click(screen.getByRole('textbox', { name: '截止日期和时间' }))
     const hourWheel = screen.getByRole('spinbutton', { name: '小时' })
     const minuteWheel = screen.getByRole('spinbutton', { name: '分钟' })
-    hourWheel.focus()
-    await user.keyboard('{ArrowDown}')
-    minuteWheel.focus()
-    await user.keyboard('{ArrowUp}')
+    fireEvent.wheel(hourWheel, { deltaY: -100 })
+    fireEvent.wheel(minuteWheel, { deltaY: 100 })
 
     expect(hourWheel.getAttribute('aria-valuenow')).toBe('0')
     expect(minuteWheel.getAttribute('aria-valuenow')).toBe('59')
   })
 
-  it('小时和分钟的最大值不循环到最小值', async () => {
-    const user = userEvent.setup()
+  it('小时和分钟的最大值不循环到最小值', () => {
     render(
       <DateTimePicker
         name="dueAt"
@@ -213,13 +227,11 @@ describe('日期和时间选择器', () => {
       />
     )
 
-    await user.click(screen.getByRole('textbox', { name: '截止日期和时间' }))
+    fireEvent.click(screen.getByRole('textbox', { name: '截止日期和时间' }))
     const hourWheel = screen.getByRole('spinbutton', { name: '小时' })
     const minuteWheel = screen.getByRole('spinbutton', { name: '分钟' })
-    hourWheel.focus()
-    await user.keyboard('{ArrowUp}')
-    minuteWheel.focus()
-    await user.keyboard('{ArrowDown}')
+    fireEvent.wheel(hourWheel, { deltaY: 100 })
+    fireEvent.wheel(minuteWheel, { deltaY: -100 })
 
     expect(hourWheel.getAttribute('aria-valuenow')).toBe('23')
     expect(minuteWheel.getAttribute('aria-valuenow')).toBe('0')

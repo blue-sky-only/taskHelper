@@ -83,7 +83,7 @@ function TimeWheel({ label, value, maximum, onChange }: TimeWheelProps): React.J
       onKeyDown={(event) => {
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
           event.preventDefault()
-          move(event.key === 'ArrowUp' ? 1 : -1)
+          move(event.key === 'ArrowUp' ? -1 : 1)
         }
       }}
       onWheel={(event) => {
