@@ -152,7 +152,7 @@
 **文件：**
 
 - 修改：`src/renderer/src/App.tsx`
-- 修改：`src/renderer/src/App.css`
+- 修改：`src/renderer/src/assets/main.css`（项目实际使用的主样式表）
 - 修改：`src/renderer/src/App.test.tsx`
 - 修改：`docs/requirements.md`
 - 修改：`DESIGN.md`

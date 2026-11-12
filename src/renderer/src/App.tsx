@@ -13,6 +13,7 @@ import type {
   QuadrantEntry,
   ReminderNotification,
   Tag,
+  TaskLink,
   TaskTargetType,
   ThemePreference,
   TemporaryItem
@@ -76,6 +77,8 @@ type Dialog =
   | { kind: 'subtask'; taskId: string; subtask?: AttachmentSubtask }
   | { kind: 'delete-subtask'; subtask: AttachmentSubtask }
   | { kind: 'delete-attachment'; attachment: Attachment }
+  | { kind: 'task-link'; taskId: string; link?: TaskLink }
+  | { kind: 'delete-task-link'; link: TaskLink }
   | { kind: 'archive-attachment-task'; task: AttachmentTask }
   | { kind: 'delete-item'; item: TemporaryItem }
   | { kind: 'delete-group'; group: Group }
@@ -263,6 +266,9 @@ function App(): React.JSX.Element {
   const [selectedAttachmentTaskId, setSelectedAttachmentTaskId] = useState<string | null>(null)
   const [subtasks, setSubtasks] = useState<AttachmentSubtask[]>([])
   const [taskAttachments, setTaskAttachments] = useState<Attachment[]>([])
+  const [taskLinks, setTaskLinks] = useState<TaskLink[]>([])
+  const [materialsMenuOpen, setMaterialsMenuOpen] = useState(false)
+  const [taskLinkFormError, setTaskLinkFormError] = useState('')
   const [imagePreviews, setImagePreviews] = useState<Record<string, string>>({})
   const [archives, setArchives] = useState<TemporaryItem[]>([])
   const [attachmentArchives, setAttachmentArchives] = useState<AttachmentTask[]>([])
@@ -518,10 +524,11 @@ function App(): React.JSX.Element {
 
   const loadAttachmentDetails = useCallback(
     async (taskId: string) => {
-      const [subtaskResult, fileResult, tagResult] = await Promise.all([
+      const [subtaskResult, fileResult, tagResult, linkResult] = await Promise.all([
         api.subtasks.list({ taskId }),
         api.files.list({ taskId }),
-        api.tags.listForTask({ taskId })
+        api.tags.listForTask({ taskId }),
+        api.taskLinks.list({ taskId })
       ])
       if (subtaskResult.ok) setSubtasks(subtaskResult.data)
       else setError(subtaskResult.error.message)
@@ -540,6 +547,8 @@ function App(): React.JSX.Element {
       if (tagResult.ok)
         setAttachmentTaskTags((current) => ({ ...current, [taskId]: tagResult.data }))
       else setError(tagResult.error.message)
+      if (linkResult.ok) setTaskLinks(linkResult.data)
+      else setError(linkResult.error.message)
       if (subtaskResult.ok) {
         const subtaskTagResults = await Promise.all(
           subtaskResult.data.map((subtask) =>
@@ -1533,6 +1542,55 @@ function App(): React.JSX.Element {
     setError(result.warning ?? '')
   }
 
+  async function saveTaskLink(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault()
+    if (dialog?.kind !== 'task-link') return
+    const formData = new FormData(event.currentTarget)
+    const title = String(formData.get('title') ?? '').trim()
+    const url = String(formData.get('url') ?? '').trim()
+    const note = String(formData.get('note') ?? '').trim()
+    try {
+      const parsedUrl = new URL(url)
+      if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:')
+        throw new Error('网址必须以 http:// 或 https:// 开头。')
+    } catch (cause) {
+      setTaskLinkFormError(
+        cause instanceof Error && cause.message.includes('必须')
+          ? cause.message
+          : '请输入有效的网址。'
+      )
+      return
+    }
+    const result = dialog.link
+      ? await api.taskLinks.update({ id: dialog.link.id, title, url, note })
+      : await api.taskLinks.create({ taskId: dialog.taskId, title, url, note })
+    if (!result.ok) {
+      setTaskLinkFormError(result.error.message)
+      return
+    }
+    setTaskLinkFormError('')
+    setDialog(null)
+    setError(result.warning ?? '')
+    await loadAttachmentDetails(dialog.taskId)
+  }
+
+  async function removeTaskLink(link: TaskLink): Promise<void> {
+    const result = await api.taskLinks.remove({ id: link.id })
+    if (!result.ok) {
+      setError(result.error.message)
+      setDialog(null)
+      return
+    }
+    setDialog(null)
+    setError(result.warning ?? '')
+    await loadAttachmentDetails(link.taskId)
+  }
+
+  async function openTaskLink(link: TaskLink): Promise<void> {
+    const result = await api.taskLinks.open({ id: link.id })
+    if (!result.ok) setError(result.error.message)
+  }
+
   async function archiveAttachmentTask(task: AttachmentTask): Promise<void> {
     const result = await api.attachmentTasks.archive({ id: task.id })
     if (!result.ok) {
@@ -1622,6 +1680,15 @@ function App(): React.JSX.Element {
     setError('')
   }
 
+  const orderedMaterials = [
+    ...taskAttachments.map((attachment) => ({
+      kind: 'file' as const,
+      createdAt: attachment.createdAt,
+      attachment
+    })),
+    ...taskLinks.map((link) => ({ kind: 'link' as const, createdAt: link.createdAt, link }))
+  ].sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+
   return (
     <div className="app-shell">
       <aside className="sidebar" aria-label="主导航">
@@ -1696,7 +1763,9 @@ function App(): React.JSX.Element {
                 aria-label={`更多分组选项：${group.name}`}
                 aria-haspopup="menu"
                 aria-expanded={groupMenuId === group.id}
-                onClick={() => setGroupMenuId((current) => current === group.id ? null : group.id)}
+                onClick={() =>
+                  setGroupMenuId((current) => (current === group.id ? null : group.id))
+                }
               >
                 ···
               </button>
@@ -2932,51 +3001,142 @@ function App(): React.JSX.Element {
               <div className="detail-section-heading">
                 <div>
                   <h2>资料</h2>
-                  <span>{taskAttachments.length} 个文件</span>
+                  <span>{orderedMaterials.length} 个资料</span>
                 </div>
-                <button
-                  className="quiet-button"
-                  onClick={() => void addTaskFiles(selectedAttachmentTask.id)}
-                >
-                  ＋ 添加资料
-                </button>
+                <div className="materials-add-menu">
+                  <button
+                    className="quiet-button"
+                    aria-haspopup="menu"
+                    aria-expanded={materialsMenuOpen}
+                    aria-label="添加资料"
+                    onClick={() => setMaterialsMenuOpen((open) => !open)}
+                  >
+                    ＋ 添加资料
+                  </button>
+                  {materialsMenuOpen && (
+                    <div className="materials-menu" role="menu" aria-label="添加资料选项">
+                      <button
+                        role="menuitem"
+                        onClick={() => {
+                          setMaterialsMenuOpen(false)
+                          void addTaskFiles(selectedAttachmentTask.id)
+                        }}
+                      >
+                        添加文件
+                      </button>
+                      <button
+                        role="menuitem"
+                        onClick={() => {
+                          setMaterialsMenuOpen(false)
+                          setTaskLinkFormError('')
+                          setDialog({ kind: 'task-link', taskId: selectedAttachmentTask.id })
+                        }}
+                      >
+                        添加网络链接
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
               <p className="file-drop-hint" aria-live="polite">
                 {fileDropActive ? '松开鼠标以添加资料' : '可将文件拖放到此处，或复制后粘贴'}
               </p>
-              {taskAttachments.length === 0 ? (
+              {orderedMaterials.length === 0 ? (
                 <p className="detail-empty">暂无资料</p>
               ) : (
                 <ul className="attachment-file-list">
-                  {taskAttachments.map((attachment) => (
-                    <li className="attachment-file-row" key={attachment.id}>
-                      {attachment.mediaType === 'image' && imagePreviews[attachment.id] && (
-                        <img src={imagePreviews[attachment.id]} alt={attachment.fileName} />
-                      )}
-                      <button
-                        className="attachment-file-link"
-                        onClick={() => void openAttachmentFile(attachment.id)}
+                  {orderedMaterials.map((material) =>
+                    material.kind === 'file' ? (
+                      <li className="attachment-file-row" key={`file:${material.attachment.id}`}>
+                        {material.attachment.mediaType === 'image' &&
+                          imagePreviews[material.attachment.id] && (
+                            <img
+                              src={imagePreviews[material.attachment.id]}
+                              alt={material.attachment.fileName}
+                            />
+                          )}
+                        <button
+                          className="attachment-file-link"
+                          onClick={() => void openAttachmentFile(material.attachment.id)}
+                        >
+                          {material.attachment.fileName}
+                        </button>
+                        <div className="attachment-file-actions">
+                          <button
+                            className="quiet-button"
+                            aria-label={`显示资料所在文件夹：${material.attachment.fileName}`}
+                            onClick={() => void showAttachmentInFolder(material.attachment.id)}
+                          >
+                            显示所在文件夹
+                          </button>
+                          <button
+                            className="quiet-button danger-text"
+                            aria-label={`删除资料：${material.attachment.fileName}`}
+                            onClick={() =>
+                              setDialog({
+                                kind: 'delete-attachment',
+                                attachment: material.attachment
+                              })
+                            }
+                          >
+                            删除
+                          </button>
+                        </div>
+                      </li>
+                    ) : (
+                      <li
+                        className="attachment-file-row task-link-row"
+                        key={`link:${material.link.id}`}
                       >
-                        {attachment.fileName}
-                      </button>
-                      <div className="attachment-file-actions">
-                        <button
-                          className="quiet-button"
-                          aria-label={`显示资料所在文件夹：${attachment.fileName}`}
-                          onClick={() => void showAttachmentInFolder(attachment.id)}
-                        >
-                          显示所在文件夹
-                        </button>
-                        <button
-                          className="quiet-button danger-text"
-                          aria-label={`删除资料：${attachment.fileName}`}
-                          onClick={() => setDialog({ kind: 'delete-attachment', attachment })}
-                        >
-                          删除
-                        </button>
-                      </div>
-                    </li>
-                  ))}
+                        <div className="task-link-content">
+                          <strong>{material.link.title}</strong>
+                          <button
+                            className="task-link-url"
+                            title={material.link.url}
+                            aria-label={`打开网址：${material.link.title}`}
+                            onClick={() => void openTaskLink(material.link)}
+                          >
+                            {material.link.url}
+                          </button>
+                          {material.link.note && (
+                            <span className="task-link-note">{material.link.note}</span>
+                          )}
+                        </div>
+                        <div className="attachment-file-actions">
+                          <button
+                            className="quiet-button"
+                            aria-label={`打开链接：${material.link.title}`}
+                            onClick={() => void openTaskLink(material.link)}
+                          >
+                            打开链接
+                          </button>
+                          <button
+                            className="quiet-button"
+                            aria-label={`编辑链接：${material.link.title}`}
+                            onClick={() => {
+                              setTaskLinkFormError('')
+                              setDialog({
+                                kind: 'task-link',
+                                taskId: material.link.taskId,
+                                link: material.link
+                              })
+                            }}
+                          >
+                            编辑
+                          </button>
+                          <button
+                            className="quiet-button danger-text"
+                            aria-label={`删除链接：${material.link.title}`}
+                            onClick={() =>
+                              setDialog({ kind: 'delete-task-link', link: material.link })
+                            }
+                          >
+                            删除
+                          </button>
+                        </div>
+                      </li>
+                    )
+                  )}
                 </ul>
               )}
             </section>
@@ -4128,6 +4288,83 @@ function App(): React.JSX.Element {
                   onClick={() => void removeAttachment(dialog.attachment)}
                 >
                   确认删除
+                </button>
+              </div>
+            </div>
+          )}
+          {dialog.kind === 'task-link' && (
+            <form
+              className="dialog task-link-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="task-link-dialog-title"
+              onSubmit={(event) => void saveTaskLink(event)}
+            >
+              <h2 id="task-link-dialog-title">{dialog.link ? '编辑网络链接' : '添加网络链接'}</h2>
+              <label>
+                资料标题
+                <input
+                  autoFocus
+                  name="title"
+                  aria-label="资料标题"
+                  required
+                  maxLength={160}
+                  defaultValue={dialog.link?.title ?? ''}
+                />
+              </label>
+              <label>
+                网址
+                <input
+                  name="url"
+                  type="url"
+                  aria-label="网址"
+                  placeholder="https://example.com"
+                  required
+                  maxLength={2048}
+                  defaultValue={dialog.link?.url ?? ''}
+                />
+              </label>
+              <label>
+                备注
+                <textarea
+                  name="note"
+                  aria-label="备注"
+                  maxLength={1000}
+                  defaultValue={dialog.link?.note ?? ''}
+                />
+              </label>
+              {taskLinkFormError && <p className="form-error">{taskLinkFormError}</p>}
+              <div className="dialog-actions">
+                <button type="button" className="quiet-button" onClick={() => setDialog(null)}>
+                  取消
+                </button>
+                <button type="submit" className="primary-button">
+                  保存链接
+                </button>
+              </div>
+            </form>
+          )}
+          {dialog.kind === 'delete-task-link' && (
+            <div
+              className="dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="delete-task-link-title"
+            >
+              <h2 id="delete-task-link-title">删除网络链接？</h2>
+              <p>
+                “{dialog.link.title}
+                ”只会删除本机保存的链接记录和任务说明中的引用，不会删除网页内容。
+              </p>
+              <div className="dialog-actions">
+                <button className="quiet-button" onClick={() => setDialog(null)}>
+                  取消
+                </button>
+                <button
+                  className="primary-button destructive-button"
+                  onClick={() => void removeTaskLink(dialog.link)}
+                >
+                  确认删除链接
                 </button>
               </div>
             </div>

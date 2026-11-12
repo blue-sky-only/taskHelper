@@ -12,6 +12,7 @@ import type {
   FocusSnapshot,
   FocusStats,
   FocusTaskTarget,
+  TaskLink,
   TaskHelperApi,
   Tag,
   TemporaryItem,
@@ -58,6 +59,7 @@ function makeApi(overrides: Record<string, unknown> = {}): {
     createdAt: group.createdAt,
     updatedAt: group.updatedAt
   }
+  const links: TaskLink[] = []
   const tag: Tag = {
     id: 'tag-1',
     name: '客户',
@@ -159,6 +161,36 @@ function makeApi(overrides: Record<string, unknown> = {}): {
       showInFolder: vi.fn(async () => ({ ok: true, data: undefined })),
       remove: vi.fn(async () => ({ ok: true, data: undefined })),
       openTaskFolder: vi.fn(async () => ({ ok: true, data: undefined }))
+    },
+    taskLinks: {
+      list: vi.fn(async () => ({ ok: true, data: links })),
+      create: vi.fn(
+        async (input: { taskId: string; title: string; url: string; note?: string }) => {
+          const link: TaskLink = {
+            id: `link-${links.length + 1}`,
+            taskId: input.taskId,
+            title: input.title,
+            url: input.url,
+            note: input.note ?? '',
+            createdAt: new Date(Date.now() + links.length).toISOString(),
+            updatedAt: new Date().toISOString()
+          }
+          links.push(link)
+          return { ok: true, data: link }
+        }
+      ),
+      update: vi.fn(async (input: { id: string; title: string; url: string; note: string }) => {
+        const index = links.findIndex((link) => link.id === input.id)
+        const link = { ...links[index], ...input, updatedAt: new Date().toISOString() }
+        links[index] = link
+        return { ok: true, data: link }
+      }),
+      remove: vi.fn(async ({ id }: { id: string }) => {
+        const index = links.findIndex((link) => link.id === id)
+        if (index >= 0) links.splice(index, 1)
+        return { ok: true, data: undefined }
+      }),
+      open: vi.fn(async () => ({ ok: true, data: undefined }))
     },
     archives: {
       listTemporary: vi.fn(async () => empty<TemporaryItem[]>()),
@@ -1564,7 +1596,9 @@ describe('TaskHelper 主界面', () => {
       warning: '任务数据已保存，但任务说明文件更新失败：没有写入权限。'
     }))
     render(<App />)
-    await user.click(await screen.findByRole('button', { name: `打开附件任务：${attachmentTask.title}` }))
+    await user.click(
+      await screen.findByRole('button', { name: `打开附件任务：${attachmentTask.title}` })
+    )
     await user.click(await screen.findByRole('button', { name: '＋ 添加子任务' }))
     const dialog = await screen.findByRole('dialog', { name: '添加子任务' })
     await user.type(within(dialog).getByLabelText('子任务名称'), '保留已保存结果')
@@ -1656,6 +1690,170 @@ describe('TaskHelper 主界面', () => {
         files: [file]
       })
     )
+  })
+
+  it('可在资料区选择添加网络链接并保存标题、网址和备注', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    render(<App />)
+    await user.click(
+      await screen.findByRole('button', { name: `打开附件任务：${attachmentTask.title}` })
+    )
+    await user.click(screen.getByRole('button', { name: '添加资料' }))
+    await user.click(screen.getByRole('menuitem', { name: '添加网络链接' }))
+
+    const dialog = await screen.findByRole('dialog', { name: '添加网络链接' })
+    await user.type(within(dialog).getByLabelText('资料标题'), '产品说明')
+    await user.type(within(dialog).getByLabelText('网址'), 'https://example.com/guide')
+    await user.type(within(dialog).getByLabelText('备注'), '使用手册')
+    await user.click(within(dialog).getByRole('button', { name: '保存链接' }))
+
+    expect(await screen.findByText('产品说明')).toBeTruthy()
+    expect(screen.getByText('使用手册')).toBeTruthy()
+    expect(api.taskLinks.create).toHaveBeenCalledWith({
+      taskId: attachmentTask.id,
+      title: '产品说明',
+      url: 'https://example.com/guide',
+      note: '使用手册'
+    })
+    expect(screen.getByText('1 个资料')).toBeTruthy()
+  })
+
+  it('可编辑链接资料并通过 API 打开', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    const link: TaskLink = {
+      id: 'link-1',
+      taskId: attachmentTask.id,
+      title: '旧标题',
+      url: 'https://example.com',
+      note: '旧备注',
+      createdAt: '2026-10-27T00:00:00.000Z',
+      updatedAt: '2026-10-27T00:00:00.000Z'
+    }
+    let currentLink = link
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    api.taskLinks.list = vi.fn(async () => ({ ok: true as const, data: [currentLink] }))
+    api.taskLinks.update = vi.fn(async (input) => {
+      currentLink = { ...currentLink, ...input, updatedAt: new Date().toISOString() }
+      return { ok: true as const, data: currentLink }
+    })
+    render(<App />)
+    await user.click(
+      await screen.findByRole('button', { name: `打开附件任务：${attachmentTask.title}` })
+    )
+    await user.click(await screen.findByRole('button', { name: '编辑链接：旧标题' }))
+    const dialog = await screen.findByRole('dialog', { name: '编辑网络链接' })
+    await user.clear(within(dialog).getByLabelText('资料标题'))
+    await user.type(within(dialog).getByLabelText('资料标题'), '新标题')
+    await user.click(within(dialog).getByRole('button', { name: '保存链接' }))
+
+    expect(await screen.findByText('新标题')).toBeTruthy()
+    expect(api.taskLinks.update).toHaveBeenCalledWith({
+      id: link.id,
+      title: '新标题',
+      url: link.url,
+      note: link.note
+    })
+    await user.click(screen.getByRole('button', { name: '打开网址：新标题' }))
+    expect(api.taskLinks.open).toHaveBeenCalledWith({ id: link.id })
+  })
+
+  it('文件和链接资料按添加时间合并显示并共同计数', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    const file: Attachment = {
+      id: 'file-1',
+      taskId: attachmentTask.id,
+      fileName: '旧版说明.pdf',
+      relativePath: '旧版说明.pdf',
+      mediaType: 'file',
+      createdAt: '2026-10-26T00:00:00.000Z'
+    }
+    const link: TaskLink = {
+      id: 'link-1',
+      taskId: attachmentTask.id,
+      title: '最新指南',
+      url: 'https://example.com/' + 'a'.repeat(140),
+      note: '',
+      createdAt: '2026-10-28T00:00:00.000Z',
+      updatedAt: '2026-10-28T00:00:00.000Z'
+    }
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    api.files.list = vi.fn(async () => ({ ok: true as const, data: [file] }))
+    api.taskLinks.list = vi.fn(async () => ({ ok: true as const, data: [link] }))
+    render(<App />)
+    await user.click(
+      await screen.findByRole('button', { name: `打开附件任务：${attachmentTask.title}` })
+    )
+    const materials = screen.getByRole('region', { name: '资料' })
+    expect(within(materials).getByText('2 个资料')).toBeTruthy()
+    const rows = materials.querySelectorAll('.attachment-file-list > li')
+    expect(rows).toHaveLength(2)
+    expect(rows[0].textContent).toContain(file.fileName)
+    expect(rows[1].textContent).toContain(link.title)
+    const url = within(materials).getByRole('button', { name: `打开网址：${link.title}` })
+    expect(url.textContent).toBe(link.url)
+    expect(url.className).toContain('task-link-url')
+  })
+
+  it('网络链接只允许 HTTP 和 HTTPS 地址', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    render(<App />)
+    await user.click(
+      await screen.findByRole('button', { name: `打开附件任务：${attachmentTask.title}` })
+    )
+    await user.click(screen.getByRole('button', { name: '添加资料' }))
+    await user.click(screen.getByRole('menuitem', { name: '添加网络链接' }))
+    const dialog = await screen.findByRole('dialog', { name: '添加网络链接' })
+    await user.type(within(dialog).getByLabelText('资料标题'), '邮件')
+    await user.type(within(dialog).getByLabelText('网址'), 'mailto:person@example.com')
+    fireEvent.submit(dialog)
+
+    expect(await within(dialog).findByText('网址必须以 http:// 或 https:// 开头。')).toBeTruthy()
+    expect(api.taskLinks.create).not.toHaveBeenCalled()
+  })
+
+  it('取消链接资料删除时保留资料，确认后显示删除说明并移除', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    const link: TaskLink = {
+      id: 'link-1',
+      taskId: attachmentTask.id,
+      title: '参考页面',
+      url: 'https://example.com',
+      note: '',
+      createdAt: '2026-10-27T00:00:00.000Z',
+      updatedAt: '2026-10-27T00:00:00.000Z'
+    }
+    const links = [link]
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    api.taskLinks.list = vi.fn(async () => ({ ok: true as const, data: links }))
+    api.taskLinks.remove = vi.fn(async ({ id }: { id: string }) => {
+      const index = links.findIndex((entry) => entry.id === id)
+      if (index >= 0) links.splice(index, 1)
+      return { ok: true as const, data: undefined }
+    })
+    render(<App />)
+    await user.click(
+      await screen.findByRole('button', { name: `打开附件任务：${attachmentTask.title}` })
+    )
+    await user.click(await screen.findByRole('button', { name: '删除链接：参考页面' }))
+    const confirmation = await screen.findByRole('alertdialog', { name: '删除网络链接？' })
+    expect(
+      within(confirmation).getByText(/只会删除本机保存的链接记录和任务说明中的引用/)
+    ).toBeTruthy()
+    await user.click(within(confirmation).getByRole('button', { name: '取消' }))
+    expect(api.taskLinks.remove).not.toHaveBeenCalled()
+    expect(screen.getByText('参考页面')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: '删除链接：参考页面' }))
+    await user.click(screen.getByRole('button', { name: '确认删除链接' }))
+    await waitFor(() => expect(api.taskLinks.remove).toHaveBeenCalledWith({ id: link.id }))
+    expect(screen.queryByText('参考页面')).toBeNull()
   })
 
   it('从临时清单拖入文件时创建附件任务并导入原文件', async () => {
