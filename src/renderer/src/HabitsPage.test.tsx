@@ -31,6 +31,32 @@ function makeApi(overrides: Partial<TaskHelperApi['habits']> = {}): TaskHelperAp
 }
 
 describe('习惯打卡页面', () => {
+  it('新建习惯表单在模态遮罩中打开并支持点击背景关闭', async () => {
+    const user = userEvent.setup()
+    render(<HabitsPage api={makeApi()} />)
+
+    await user.click(await screen.findByRole('button', { name: '＋ 新建习惯' }))
+
+    const dialog = screen.getByRole('dialog', { name: '新建习惯' })
+    const backdrop = dialog.parentElement
+    expect(backdrop?.getAttribute('role')).toBe('presentation')
+    expect(backdrop?.classList.contains('modal-backdrop')).toBe(true)
+
+    if (backdrop) fireEvent.mouseDown(backdrop)
+    expect(screen.queryByRole('dialog', { name: '新建习惯' })).toBeNull()
+  })
+
+  it('编辑习惯表单也使用全局模态遮罩', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<HabitsPage api={makeApi()} />)
+
+    await user.click(await screen.findByRole('button', { name: '编辑习惯：每日阅读' }))
+
+    const dialog = screen.getByRole('dialog', { name: '编辑习惯' })
+    expect(dialog.parentElement?.classList.contains('modal-backdrop')).toBe(true)
+    expect(container.querySelector('.dialog-backdrop')).toBeNull()
+  })
+
   it('显示七日导航、按时段分组的习惯卡及连续统计', async () => {
     render(<HabitsPage api={makeApi()} />)
     expect(await screen.findByRole('heading', { name: '习惯' })).toBeTruthy()

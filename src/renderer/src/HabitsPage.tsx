@@ -314,7 +314,7 @@ export default function HabitsPage({ api }: Props): React.JSX.Element {
       </div>
 
       {dialog && (
-        <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null) }}>
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null) }}>
           <section className="dialog habit-dialog" role="dialog" aria-modal="true" aria-labelledby="habit-dialog-title">
             {dialog === 'delete' ? <>
               <h2 id="habit-dialog-title">归档这个习惯？</h2>
