@@ -7,6 +7,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 describe('日期和时间选择器', () => {
@@ -77,6 +78,107 @@ describe('日期和时间选择器', () => {
 
     fireEvent.wheel(minuteWheel, { deltaY: -100 })
     expect(minuteWheel.getAttribute('aria-valuenow')).toBe('16')
+  })
+
+  it('触控板小幅滚动累计达到阈值后才前进一步', async () => {
+    const user = userEvent.setup()
+    render(
+      <DateTimePicker
+        name="dueAt"
+        label="截止日期和时间"
+        defaultValue="2026-11-12T17:17"
+      />
+    )
+
+    await user.click(screen.getByRole('textbox', { name: '截止日期和时间' }))
+    const minuteWheel = screen.getByRole('spinbutton', { name: '分钟' })
+
+    fireEvent.wheel(minuteWheel, { deltaY: 12, deltaMode: 0 })
+    expect(minuteWheel.getAttribute('aria-valuenow')).toBe('17')
+
+    fireEvent.wheel(minuteWheel, { deltaY: 12, deltaMode: 0 })
+    expect(minuteWheel.getAttribute('aria-valuenow')).toBe('17')
+
+    fireEvent.wheel(minuteWheel, { deltaY: 12, deltaMode: 0 })
+    expect(minuteWheel.getAttribute('aria-valuenow')).toBe('18')
+  })
+
+  it('触控板反向滚动时先清除前一方向的未完成余量', async () => {
+    render(
+      <DateTimePicker
+        name="dueAt"
+        label="截止日期和时间"
+        defaultValue="2026-11-12T17:17"
+      />
+    )
+    fireEvent.click(screen.getByRole('textbox', { name: '截止日期和时间' }))
+    const minuteWheel = screen.getByRole('spinbutton', { name: '分钟' })
+
+    fireEvent.wheel(minuteWheel, { deltaY: 20, deltaMode: 0 })
+    fireEvent.wheel(minuteWheel, { deltaY: -20, deltaMode: 0 })
+    expect(minuteWheel.getAttribute('aria-valuenow')).toBe('17')
+
+    fireEvent.wheel(minuteWheel, { deltaY: -16, deltaMode: 0 })
+    expect(minuteWheel.getAttribute('aria-valuenow')).toBe('16')
+  })
+
+  it('触控板停止一段时间后清除不足阈值的余量', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-12T12:00:00'))
+    render(
+      <DateTimePicker
+        name="dueAt"
+        label="截止日期和时间"
+        defaultValue="2026-11-12T17:17"
+      />
+    )
+    fireEvent.click(screen.getByRole('textbox', { name: '截止日期和时间' }))
+    const minuteWheel = screen.getByRole('spinbutton', { name: '分钟' })
+
+    fireEvent.wheel(minuteWheel, { deltaY: 20, deltaMode: 0 })
+    vi.advanceTimersByTime(200)
+    fireEvent.wheel(minuteWheel, { deltaY: 20, deltaMode: 0 })
+
+    expect(minuteWheel.getAttribute('aria-valuenow')).toBe('17')
+  })
+
+  it('快速连续滚动受最短步进间隔限制', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-12T12:00:00'))
+    render(
+      <DateTimePicker
+        name="dueAt"
+        label="截止日期和时间"
+        defaultValue="2026-11-12T17:17"
+      />
+    )
+    fireEvent.click(screen.getByRole('textbox', { name: '截止日期和时间' }))
+    const minuteWheel = screen.getByRole('spinbutton', { name: '分钟' })
+
+    fireEvent.wheel(minuteWheel, { deltaY: 100, deltaMode: 0 })
+    fireEvent.wheel(minuteWheel, { deltaY: 100, deltaMode: 0 })
+    expect(minuteWheel.getAttribute('aria-valuenow')).toBe('18')
+
+    vi.advanceTimersByTime(140)
+    fireEvent.wheel(minuteWheel, { deltaY: 100, deltaMode: 0 })
+    expect(minuteWheel.getAttribute('aria-valuenow')).toBe('19')
+  })
+
+  it('鼠标滚轮行模式按单步处理', async () => {
+    const user = userEvent.setup()
+    render(
+      <DateTimePicker
+        name="dueAt"
+        label="截止日期和时间"
+        defaultValue="2026-11-12T17:17"
+      />
+    )
+    await user.click(screen.getByRole('textbox', { name: '截止日期和时间' }))
+    const minuteWheel = screen.getByRole('spinbutton', { name: '分钟' })
+
+    fireEvent.wheel(minuteWheel, { deltaY: 3, deltaMode: 1 })
+
+    expect(minuteWheel.getAttribute('aria-valuenow')).toBe('18')
   })
 
   it('小时和分钟的最小值不循环到最大值', async () => {

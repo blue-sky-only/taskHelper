@@ -38,6 +38,9 @@ function valueFrom(partsValue: ReturnType<typeof parts>): string {
 }
 
 const TIME_WHEEL_ROW_HEIGHT = 28
+const TIME_WHEEL_SCROLL_THRESHOLD = 36
+const TIME_WHEEL_STEP_INTERVAL = 120
+const TIME_WHEEL_IDLE_RESET = 180
 
 interface TimeWheelProps {
   label: string
@@ -48,11 +51,19 @@ interface TimeWheelProps {
 
 function TimeWheel({ label, value, maximum, onChange }: TimeWheelProps): React.JSX.Element {
   const wheelRef = useRef<HTMLDivElement>(null)
+  const scrollRemainderRef = useRef(0)
+  const scrollDirectionRef = useRef(0)
+  const lastScrollStepAtRef = useRef<number | null>(null)
+  const idleResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const formattedValue = String(value).padStart(2, '0')
 
   useEffect(() => {
     if (wheelRef.current) wheelRef.current.scrollTop = value * TIME_WHEEL_ROW_HEIGHT
   }, [value])
+
+  useEffect(() => () => {
+    if (idleResetTimerRef.current) clearTimeout(idleResetTimerRef.current)
+  }, [])
 
   function move(amount: number): void {
     onChange(Math.max(0, Math.min(maximum, value + amount)))
@@ -77,7 +88,47 @@ function TimeWheel({ label, value, maximum, onChange }: TimeWheelProps): React.J
       }}
       onWheel={(event) => {
         event.preventDefault()
-        if (event.deltaY !== 0) move(event.deltaY > 0 ? 1 : -1)
+        if (event.deltaY === 0) return
+
+        const direction = Math.sign(event.deltaY)
+        const delta = Math.abs(event.deltaY) * (
+          event.deltaMode === WheelEvent.DOM_DELTA_LINE
+            ? TIME_WHEEL_ROW_HEIGHT
+            : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+              ? (wheelRef.current?.clientHeight || TIME_WHEEL_ROW_HEIGHT * 5)
+              : 1
+        )
+
+        if (idleResetTimerRef.current) clearTimeout(idleResetTimerRef.current)
+        idleResetTimerRef.current = setTimeout(() => {
+          scrollRemainderRef.current = 0
+          scrollDirectionRef.current = 0
+          idleResetTimerRef.current = null
+        }, TIME_WHEEL_IDLE_RESET)
+
+        if (scrollDirectionRef.current !== 0 && scrollDirectionRef.current !== direction) {
+          scrollRemainderRef.current = 0
+        }
+        scrollDirectionRef.current = direction
+
+        const isDiscreteScroll = event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || delta >= TIME_WHEEL_SCROLL_THRESHOLD
+        if (isDiscreteScroll) {
+          scrollRemainderRef.current = 0
+          const now = Date.now()
+          if (lastScrollStepAtRef.current !== null && now - lastScrollStepAtRef.current < TIME_WHEEL_STEP_INTERVAL) return
+          lastScrollStepAtRef.current = now
+          move(direction)
+          return
+        }
+
+        scrollRemainderRef.current += delta
+        if (scrollRemainderRef.current < TIME_WHEEL_SCROLL_THRESHOLD) return
+
+        const now = Date.now()
+        if (lastScrollStepAtRef.current !== null && now - lastScrollStepAtRef.current < TIME_WHEEL_STEP_INTERVAL) return
+        scrollRemainderRef.current = 0
+        lastScrollStepAtRef.current = now
+        move(direction)
       }}
       onScroll={(event) => {
         const centeredValue = Math.round(event.currentTarget.scrollTop / TIME_WHEEL_ROW_HEIGHT)
