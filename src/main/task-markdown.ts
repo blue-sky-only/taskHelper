@@ -68,7 +68,7 @@ function escapeMarkdownLabel(value: string): string {
 }
 
 function escapeMarkdownText(value: string): string {
-  return value.replace(/([\\`*_{}\[\]()#+\-.!>|~])/g, '\\$1')
+  return value.replace(/([\\`*_{}\x5b\x5d()#+\x2d.!>|~])/g, '\\$1')
 }
 
 function encodeExternalUrl(value: string): string | undefined {
