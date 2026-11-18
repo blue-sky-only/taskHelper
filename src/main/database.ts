@@ -366,5 +366,20 @@ export function createAppDatabase(filename: string): Database.Database {
     })()
   }
 
+  const notificationStateMigration = database
+    .prepare('SELECT version FROM schema_migrations WHERE version = 11')
+    .get()
+  if (!notificationStateMigration) {
+    database.transaction(() => {
+      database.exec(`
+        ALTER TABLE reminder_notifications ADD COLUMN read_at TEXT;
+        ALTER TABLE reminder_notifications ADD COLUMN dismissed_at TEXT;
+      `)
+      database
+        .prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (11, ?)')
+        .run(new Date().toISOString())
+    })()
+  }
+
   return database
 }

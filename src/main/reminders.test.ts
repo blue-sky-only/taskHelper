@@ -67,7 +67,7 @@ describe('提醒记录与调度', () => {
     nextRun.stop()
   })
 
-  it('提醒触发前完成事项后不会生成通知', () => {
+  it('提醒触发前完成事项后不会生成通知记录', () => {
     const item = items.create({
       groupId,
       title: '提前完成',
@@ -83,7 +83,7 @@ describe('提醒记录与调度', () => {
     scheduler.refresh()
     vi.advanceTimersByTime(60 * 60 * 1000)
 
-    expect(send).not.toHaveBeenCalled()
+    expect(createReminderService(database).listNotifications()).toEqual({ ok: true, data: [] })
     scheduler.stop()
   })
 
@@ -142,7 +142,7 @@ describe('提醒记录与调度', () => {
     scheduler.stop()
   })
 
-  it('到达预定提醒时间后仅触发一次', () => {
+  it('到达预定提醒时间后只保存一条通知记录', () => {
     const item = items.create({
       groupId,
       title: '定时提醒',
@@ -158,9 +158,14 @@ describe('提醒记录与调度', () => {
 
     vi.advanceTimersByTime(1_000)
 
-    expect(send).toHaveBeenCalledOnce()
+    expect(createReminderService(database).listNotifications()).toMatchObject({
+      ok: true,
+      data: [{ itemTitle: '定时提醒' }]
+    })
     scheduler.refresh()
-    expect(send).toHaveBeenCalledOnce()
+    const afterRefresh = createReminderService(database).listNotifications()
+    if (!afterRefresh.ok) throw new Error('通知列表应读取成功')
+    expect(afterRefresh.data).toHaveLength(1)
     scheduler.stop()
   })
 
@@ -202,6 +207,126 @@ describe('提醒记录与调度', () => {
     createAttachmentTaskService(database).setCompleted({ id: task.data.id, completed: true })
     createAttachmentSubtaskService(database).setCompleted({ id: subtask.data.id, completed: true })
     scheduler.refresh()
+    expect(createReminderService(database).listNotifications()).toEqual({ ok: true, data: [] })
+    scheduler.stop()
+  })
+
+  it('附件主任务、多个子任务和各临时事项分别生成可独立处理的通知', () => {
+    const firstItem = items.create({
+      groupId,
+      title: '临时事项一',
+      dueAt: '2026-10-28T10:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z'
+    })
+    const secondItem = items.create({
+      groupId,
+      title: '临时事项二',
+      dueAt: '2026-10-28T10:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z'
+    })
+    const task = createAttachmentTaskService(database).create({
+      groupId,
+      title: '大型任务',
+      introduction: '',
+      content: '',
+      dueAt: '2026-10-28T10:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z',
+      folderPath: '/tmp/large-task'
+    })
+    if (!firstItem.ok || !secondItem.ok || !task.ok) throw new Error('任务应创建成功')
+    const firstSubtask = createAttachmentSubtaskService(database).create({
+      taskId: task.data.id,
+      title: '子任务一',
+      dueAt: '2026-10-28T10:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z'
+    })
+    const secondSubtask = createAttachmentSubtaskService(database).create({
+      taskId: task.data.id,
+      title: '子任务二',
+      dueAt: '2026-10-28T10:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z'
+    })
+    if (!firstSubtask.ok || !secondSubtask.ok) throw new Error('子任务应创建成功')
+    vi.setSystemTime(new Date('2026-10-27T10:00:00.000Z'))
+    const scheduler = createReminderScheduler(database, vi.fn())
+    scheduler.start()
+    const service = createReminderService(database)
+    const result = service.listNotifications()
+    if (!result.ok) throw new Error('通知列表应读取成功')
+
+    expect(result.data.map(({ itemId }) => itemId)).toEqual(
+      expect.arrayContaining([
+        firstItem.data.id,
+        secondItem.data.id,
+        task.data.id,
+        firstSubtask.data.id,
+        secondSubtask.data.id
+      ])
+    )
+    expect(result.data).toHaveLength(5)
+    scheduler.stop()
+  })
+
+  it('通知可逐条标为已读或清除，且清除后调度不会重新生成', () => {
+    const first = items.create({
+      groupId,
+      title: '先查看',
+      dueAt: '2026-10-28T10:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z'
+    })
+    const second = items.create({
+      groupId,
+      title: '后清除',
+      dueAt: '2026-10-28T11:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z'
+    })
+    if (!first.ok || !second.ok) throw new Error('测试事项应创建成功')
+    vi.setSystemTime(new Date('2026-10-27T10:00:00.000Z'))
+    const scheduler = createReminderScheduler(database, vi.fn())
+    scheduler.start()
+    const service = createReminderService(database)
+    const initial = service.listNotifications()
+    if (!initial.ok) throw new Error('通知列表应读取成功')
+    const firstNotice = initial.data.find(({ itemId }) => itemId === first.data.id)
+    const secondNotice = initial.data.find(({ itemId }) => itemId === second.data.id)
+    if (!firstNotice || !secondNotice) throw new Error('两条独立通知都应存在')
+
+    expect(service.getUnreadCount()).toEqual({ ok: true, data: 2 })
+    expect(service.markNotificationRead({ id: firstNotice.id })).toEqual({
+      ok: true,
+      data: undefined
+    })
+    expect(service.dismissNotification({ id: secondNotice.id })).toEqual({
+      ok: true,
+      data: undefined
+    })
+    scheduler.refresh()
+
+    expect(service.getUnreadCount()).toEqual({ ok: true, data: 0 })
+    expect(service.listNotifications()).toMatchObject({
+      ok: true,
+      data: [{ id: firstNotice.id, isRead: true }]
+    })
+    scheduler.stop()
+  })
+
+  it('任务完成移除通知后刷新通知列表事件', () => {
+    const item = items.create({
+      groupId,
+      title: '完成后移除',
+      dueAt: '2026-10-28T10:00:00.000Z',
+      reminderAt: '2026-10-27T11:00:00.000Z'
+    })
+    if (!item.ok) throw new Error('测试事项应创建成功')
+    vi.setSystemTime(new Date('2026-10-27T10:00:00.000Z'))
+    const onNotificationsChanged = vi.fn()
+    const scheduler = createReminderScheduler(database, onNotificationsChanged)
+    scheduler.start()
+
+    items.setCompleted({ id: item.data.id, completed: true })
+    scheduler.refresh()
+
+    expect(onNotificationsChanged).toHaveBeenCalledOnce()
     expect(createReminderService(database).listNotifications()).toEqual({ ok: true, data: [] })
     scheduler.stop()
   })

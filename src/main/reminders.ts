@@ -7,6 +7,9 @@ type ReminderTargetType = 'temporaryItem' | 'attachmentTask' | 'subtask'
 
 export interface ReminderService {
   listNotifications(): Result<ReminderNotification[]>
+  getUnreadCount(): Result<number>
+  markNotificationRead(input: { id: string }): Result<void>
+  dismissNotification(input: { id: string }): Result<void>
 }
 
 export interface ReminderScheduler {
@@ -24,6 +27,7 @@ type NoticeRow = {
   group_name: string
   item_title: string
   parent_task_id: string | null
+  read_at: string | null
 }
 
 type DueRow = {
@@ -64,26 +68,86 @@ function toNotification(row: NoticeRow): ReminderNotification {
     triggeredAt: row.triggered_at,
     groupId: row.group_id,
     groupName: row.group_name,
-    itemTitle: row.item_title
+    itemTitle: row.item_title,
+    isRead: row.read_at !== null
   }
 }
 
-export function createReminderService(database: Database.Database): ReminderService {
+export function createReminderService(
+  database: Database.Database,
+  onNotificationsChanged: () => void = () => undefined
+): ReminderService {
+  function failure(code: 'VALIDATION' | 'NOT_FOUND', message: string): Result<never> {
+    return { ok: false, error: { code, message } }
+  }
+
+  function getVisibleNotification(id: string): { read_at: string | null } | undefined {
+    return database
+      .prepare(
+        `SELECT n.read_at
+         FROM reminder_notifications n
+         JOIN (${reminderTargetsSql}) targets
+           ON targets.target_type = n.target_type AND targets.target_id = n.target_id
+         WHERE n.id = ? AND n.dismissed_at IS NULL`
+      )
+      .get(id) as { read_at: string | null } | undefined
+  }
+
   return {
     listNotifications(): Result<ReminderNotification[]> {
       const rows = database
         .prepare(
           `
-          SELECT n.id, n.target_type, n.target_id, n.triggered_at,
+          SELECT n.id, n.target_type, n.target_id, n.triggered_at, n.read_at,
             targets.group_id, targets.group_name, targets.item_title, targets.parent_task_id
           FROM reminder_notifications n
           JOIN (${reminderTargetsSql}) targets
             ON targets.target_type = n.target_type AND targets.target_id = n.target_id
+          WHERE n.dismissed_at IS NULL
           ORDER BY n.triggered_at DESC, n.id
         `
         )
         .all() as NoticeRow[]
       return { ok: true, data: rows.map(toNotification) }
+    },
+
+    getUnreadCount(): Result<number> {
+      const row = database
+        .prepare(
+          `SELECT COUNT(*) AS count
+           FROM reminder_notifications n
+           JOIN (${reminderTargetsSql}) targets
+             ON targets.target_type = n.target_type AND targets.target_id = n.target_id
+           WHERE n.read_at IS NULL AND n.dismissed_at IS NULL`
+        )
+        .get() as { count: number }
+      return { ok: true, data: row.count }
+    },
+
+    markNotificationRead(input): Result<void> {
+      if (typeof input?.id !== 'string' || !input.id.trim())
+        return failure('VALIDATION', '请选择要标为已读的通知。')
+      const notification = getVisibleNotification(input.id)
+      if (!notification) return failure('NOT_FOUND', '找不到这条通知。')
+      if (notification.read_at) return { ok: true, data: undefined }
+      database
+        .prepare('UPDATE reminder_notifications SET read_at = ? WHERE id = ? AND read_at IS NULL')
+        .run(new Date().toISOString(), input.id)
+      onNotificationsChanged()
+      return { ok: true, data: undefined }
+    },
+
+    dismissNotification(input): Result<void> {
+      if (typeof input?.id !== 'string' || !input.id.trim())
+        return failure('VALIDATION', '请选择要清除的通知。')
+      if (!getVisibleNotification(input.id)) return failure('NOT_FOUND', '找不到这条通知。')
+      database
+        .prepare(
+          'UPDATE reminder_notifications SET dismissed_at = ? WHERE id = ? AND dismissed_at IS NULL'
+        )
+        .run(new Date().toISOString(), input.id)
+      onNotificationsChanged()
+      return { ok: true, data: undefined }
     }
   }
 }
@@ -113,7 +177,7 @@ export function createReminderScheduler(
       .all(now) as DueRow[]
   }
 
-  function notifyDueItems(): void {
+  function notifyDueItems(): boolean {
     const now = new Date().toISOString()
     const due = pendingDueRows(now)
     const insert = database.prepare(
@@ -133,12 +197,13 @@ export function createReminderScheduler(
       for (const notice of notices)
         insert.run(notice.id, notice.targetType, notice.itemId, notice.triggeredAt)
     })()
-    if (notices.length === 0) return
+    if (notices.length === 0) return false
     try {
       onNotificationsChanged()
     } catch {
       // 提醒已持久化，界面下次读取时仍可查看。
     }
+    return true
   }
 
   function scheduleNext(): void {
@@ -174,7 +239,13 @@ export function createReminderScheduler(
     },
     refresh(): void {
       if (!started) return
-      notifyDueItems()
+      if (!notifyDueItems()) {
+        try {
+          onNotificationsChanged()
+        } catch {
+          // 任务状态变更已持久化，界面下次读取时仍可查看。
+        }
+      }
       scheduleNext()
     },
     stop(): void {

@@ -130,7 +130,7 @@ describe('本机 SQLite 持久化', () => {
         'task_links'
       ])
     )
-    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(versions.map(({ version }) => version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
     for (const table of ['temporary_items', 'attachment_tasks', 'attachment_subtasks']) {
       expect(
         (upgraded.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(
@@ -148,9 +148,16 @@ describe('本机 SQLite 持久化', () => {
     })
     expect(
       upgraded
-        .prepare('SELECT target_type, target_id FROM reminder_notifications WHERE id = ?')
+        .prepare(
+          'SELECT target_type, target_id, read_at, dismissed_at FROM reminder_notifications WHERE id = ?'
+        )
         .get('legacy-notice')
-    ).toEqual({ target_type: 'temporaryItem', target_id: item.id })
+    ).toEqual({
+      target_type: 'temporaryItem',
+      target_id: item.id,
+      read_at: null,
+      dismissed_at: null
+    })
     expect(createGroupService(upgraded).list()).toMatchObject({
       ok: true,
       data: [{ id: group.id, name: '既有分组' }]
