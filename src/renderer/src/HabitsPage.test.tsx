@@ -39,7 +39,7 @@ describe('习惯打卡页面', () => {
       date.setDate(date.getDate() + index)
       return date
     })
-    const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    const dateKey = (date: Date): string => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
     const makeHabit = (id: string, name: string, daysOfWeek: number[]): Habit => ({
       id, name, icon: '📚', color: '#368A82', daysOfWeek, timeSlot: 'evening', archivedAt: null,
       sortOrder: 0, createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z'

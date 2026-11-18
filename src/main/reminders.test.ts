@@ -1,4 +1,7 @@
 import Database from 'better-sqlite3'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAppDatabase } from './database'
 import { createGroupService } from './groups'
@@ -11,6 +14,7 @@ describe('提醒记录与调度', () => {
   let database: Database.Database
   let groupId: string
   let items: ReturnType<typeof createTemporaryItemService>
+  let databaseDirectory: string | undefined
 
   beforeEach(() => {
     vi.useFakeTimers()
@@ -24,6 +28,8 @@ describe('提醒记录与调度', () => {
   afterEach(() => {
     vi.useRealTimers()
     database.close()
+    if (databaseDirectory) rmSync(databaseDirectory, { recursive: true, force: true })
+    databaseDirectory = undefined
   })
 
   it('提醒到期时生成一次应用内通知，并包含任务与分组文字', () => {
@@ -308,6 +314,47 @@ describe('提醒记录与调度', () => {
       data: [{ id: firstNotice.id, isRead: true }]
     })
     scheduler.stop()
+  })
+
+  it('数据库重启后已清除的通知仍不会被重新生成', () => {
+    databaseDirectory = mkdtempSync(join(tmpdir(), 'taskhelper-notifications-'))
+    const filename = join(databaseDirectory, 'taskhelper.sqlite')
+    database.close()
+    database = createAppDatabase(filename)
+    const group = createGroupService(database).create({ name: '重启验证' })
+    if (!group.ok) throw new Error('测试分组应创建成功')
+    groupId = group.data.id
+    items = createTemporaryItemService(database)
+    const item = items.create({
+      groupId,
+      title: '重启后不重复',
+      dueAt: '2026-10-28T10:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z'
+    })
+    if (!item.ok) throw new Error('测试事项应创建成功')
+    vi.setSystemTime(new Date('2026-10-27T10:00:00.000Z'))
+
+    const firstRun = createReminderScheduler(database, vi.fn())
+    firstRun.start()
+    const initial = createReminderService(database).listNotifications()
+    if (!initial.ok || initial.data.length !== 1) throw new Error('到期提醒应生成一条通知')
+    expect(createReminderService(database).dismissNotification({ id: initial.data[0].id })).toEqual({
+      ok: true,
+      data: undefined
+    })
+    firstRun.stop()
+    database.close()
+
+    database = createAppDatabase(filename)
+    const secondRun = createReminderScheduler(database, vi.fn())
+    secondRun.start()
+
+    expect(createReminderService(database).listNotifications()).toEqual({ ok: true, data: [] })
+    expect(createReminderService(database).getUnreadCount()).toEqual({ ok: true, data: 0 })
+    expect(
+      database.prepare('SELECT COUNT(*) AS count FROM reminder_notifications').get()
+    ).toEqual({ count: 1 })
+    secondRun.stop()
   })
 
   it('任务完成移除通知后刷新通知列表事件', () => {

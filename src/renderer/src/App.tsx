@@ -293,6 +293,7 @@ function App(): React.JSX.Element {
   const [pendingAttachmentFiles, setPendingAttachmentFiles] = useState<File[]>([])
   const [pendingAttachmentPaths, setPendingAttachmentPaths] = useState<string[]>([])
   const [notifications, setNotifications] = useState<ReminderNotification[]>([])
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0)
   const [archiveGroupId, setArchiveGroupId] = useState('')
   const [archiveKind, setArchiveKind] = useState<ArchiveKind>('temporary')
   const [settings, setSettings] = useState<AppSettings>({
@@ -360,6 +361,42 @@ function App(): React.JSX.Element {
     },
     []
   )
+
+  const refreshNotificationState = useCallback(async () => {
+    const [noticesResult, unreadResult] = await Promise.all([
+      api.reminders.listNotifications(),
+      api.reminders.getUnreadCount()
+    ])
+    if (noticesResult.ok) setNotifications(noticesResult.data)
+    else setError(noticesResult.error.message)
+    if (unreadResult.ok) setUnreadNotificationCount(unreadResult.data)
+    else setError(unreadResult.error.message)
+  }, [api])
+
+  async function openReminderNotification(notice: ReminderNotification): Promise<void> {
+    if (!notice.isRead) {
+      const result = await api.reminders.markNotificationRead({ id: notice.id })
+      if (!result.ok) {
+        setError(result.error.message)
+        return
+      }
+      setNotifications((current) =>
+        current.map((item) => (item.id === notice.id ? { ...item, isRead: true } : item))
+      )
+      setUnreadNotificationCount((current) => Math.max(0, current - 1))
+    }
+    openItem(notice)
+  }
+
+  async function dismissReminderNotification(notice: ReminderNotification): Promise<void> {
+    const result = await api.reminders.dismissNotification({ id: notice.id })
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    setNotifications((current) => current.filter((item) => item.id !== notice.id))
+    if (!notice.isRead) setUnreadNotificationCount((current) => Math.max(0, current - 1))
+  }
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme
@@ -442,14 +479,11 @@ function App(): React.JSX.Element {
   }, [loadGroups])
 
   useEffect(
-    () =>
-      api.reminders.onNotificationsChanged(() => {
-        void api.reminders.listNotifications().then((result) => {
-          if (result.ok) setNotifications(result.data)
-          else setError(result.error.message)
-        })
-      }),
-    [api]
+    () => {
+      void Promise.resolve().then(refreshNotificationState)
+      return api.reminders.onNotificationsChanged(() => void refreshNotificationState())
+    },
+    [api, refreshNotificationState]
   )
 
   const loadItems = useCallback(
@@ -698,10 +732,7 @@ function App(): React.JSX.Element {
     if (view === 'archive' && archiveKind === 'attachment')
       void Promise.resolve().then(loadAttachmentArchives)
     if (view === 'notifications') {
-      void api.reminders.listNotifications().then((result) => {
-        if (result.ok) setNotifications(result.data)
-        else setError(result.error.message)
-      })
+      void Promise.resolve().then(refreshNotificationState)
     }
     if (view === 'settings') {
       void api.settings.get().then((result) => {
@@ -709,7 +740,7 @@ function App(): React.JSX.Element {
         else setError(result.error.message)
       })
     }
-  }, [view, api, archiveGroupId, archiveKind, loadAttachmentArchives])
+  }, [view, api, archiveGroupId, archiveKind, loadAttachmentArchives, refreshNotificationState])
 
   const orderedItems = unfinishedFirst(items)
   const orderedAttachmentTasks = unfinishedFirst(attachmentTasks)
@@ -1868,12 +1899,23 @@ function App(): React.JSX.Element {
           </button>
           <button
             className={`nav-row ${view === 'notifications' ? 'selected' : ''}`}
+            aria-label={
+              unreadNotificationCount > 0
+                ? `通知，${unreadNotificationCount} 条未读`
+                : '通知'
+            }
             onClick={() => {
               setView('notifications')
               setError('')
             }}
           >
-            <span className="nav-glyph">◉</span>通知
+            <span className="nav-glyph">◉</span>
+            <span>通知</span>
+            {unreadNotificationCount > 0 && (
+              <span className="notification-badge" aria-hidden="true">
+                {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+              </span>
+            )}
           </button>
           <button
             className={`nav-row ${view === 'tags' ? 'selected' : ''}`}
@@ -3269,17 +3311,25 @@ function App(): React.JSX.Element {
             ) : (
               <ul className="item-list">
                 {notifications.map((notice) => (
-                  <li className="item-row" key={notice.id}>
-                    <span className="notice-dot" />
+                  <li className={`item-row notice-row ${notice.isRead ? '' : 'is-unread'}`} key={notice.id}>
+                    <span className={`notice-dot ${notice.isRead ? '' : 'is-unread'}`} />
                     <button
                       className="notice-link"
                       aria-label={`打开提醒：${notice.itemTitle}`}
-                      onClick={() => openItem(notice)}
+                      onClick={() => void openReminderNotification(notice)}
                     >
+                      {!notice.isRead && <span className="notice-unread-label">未读</span>}
                       <span className="item-title">{notice.itemTitle}</span>
                       <span className="item-meta">
                         {notice.groupName} · 提醒于 {displayDate(notice.triggeredAt)}
                       </span>
+                    </button>
+                    <button
+                      className="quiet-button notice-dismiss"
+                      aria-label={`清除通知：${notice.itemTitle}`}
+                      onClick={() => void dismissReminderNotification(notice)}
+                    >
+                      清除
                     </button>
                   </li>
                 ))}

@@ -207,6 +207,9 @@ function makeApi(overrides: Record<string, unknown> = {}): {
     },
     reminders: {
       listNotifications: vi.fn(async () => empty<never[]>()),
+      getUnreadCount: vi.fn(async () => ({ ok: true, data: 0 })),
+      markNotificationRead: vi.fn(async () => ({ ok: true, data: undefined })),
+      dismissNotification: vi.fn(async () => ({ ok: true, data: undefined })),
       onNotificationsChanged: vi.fn(() => () => undefined)
     },
     settings: {
@@ -2075,10 +2078,14 @@ describe('TaskHelper 主界面', () => {
               triggeredAt: '2026-10-27T08:00:00.000Z',
               groupId: 'group-1',
               groupName: '工作',
-              itemTitle: '交付报告'
+              itemTitle: '交付报告',
+              isRead: false
             }
           ]
         })),
+        getUnreadCount: vi.fn(async () => ({ ok: true, data: 1 })),
+        markNotificationRead: vi.fn(async () => ({ ok: true, data: undefined })),
+        dismissNotification: vi.fn(async () => ({ ok: true, data: undefined })),
         onNotificationsChanged: vi.fn(() => () => undefined)
       },
       temporaryItems: {
@@ -2102,13 +2109,17 @@ describe('TaskHelper 主界面', () => {
       triggeredAt: '2026-10-27T08:00:00.000Z',
       groupId: 'group-1',
       groupName: '工作',
-      itemTitle: '刚触发的提醒'
+      itemTitle: '刚触发的提醒',
+      isRead: false
     }
     let notifications: (typeof notice)[] = []
     let notifyChanged: (() => void) | undefined
     makeApi({
       reminders: {
         listNotifications: vi.fn(async () => ({ ok: true, data: notifications })),
+        getUnreadCount: vi.fn(async () => ({ ok: true, data: notifications.filter(({ isRead }) => !isRead).length })),
+        markNotificationRead: vi.fn(async () => ({ ok: true, data: undefined })),
+        dismissNotification: vi.fn(async () => ({ ok: true, data: undefined })),
         onNotificationsChanged: vi.fn((listener: () => void) => {
           notifyChanged = listener
           return () => {
@@ -2125,6 +2136,83 @@ describe('TaskHelper 主界面', () => {
     await act(async () => notifyChanged?.())
 
     expect(await screen.findByText('刚触发的提醒')).toBeTruthy()
+  })
+
+  it('通知侧栏和通知条目显示未读状态，点击后仅清除此条未读', async () => {
+    const user = userEvent.setup()
+    const notices = [
+      {
+        id: 'notice-1',
+        itemId: 'item-1',
+        triggeredAt: '2026-10-27T08:00:00.000Z',
+        groupId: 'group-1',
+        groupName: '工作',
+        itemTitle: '第一项',
+        isRead: false
+      },
+      {
+        id: 'notice-2',
+        itemId: 'item-2',
+        triggeredAt: '2026-10-27T09:00:00.000Z',
+        groupId: 'group-1',
+        groupName: '工作',
+        itemTitle: '第二项',
+        isRead: false
+      }
+    ]
+    const markNotificationRead = vi.fn(async () => ({ ok: true as const, data: undefined }))
+    makeApi({
+      reminders: {
+        listNotifications: vi.fn(async () => ({ ok: true as const, data: notices })),
+        getUnreadCount: vi.fn(async () => ({ ok: true as const, data: 2 })),
+        markNotificationRead,
+        dismissNotification: vi.fn(async () => ({ ok: true as const, data: undefined })),
+        onNotificationsChanged: vi.fn(() => () => undefined)
+      }
+    })
+    render(<App />)
+
+    const notificationsNav = await screen.findByRole('button', { name: '通知，2 条未读' })
+    await user.click(notificationsNav)
+    expect(await screen.findAllByText('未读')).toHaveLength(2)
+    await user.click(screen.getByRole('button', { name: '打开提醒：第一项' }))
+
+    expect(markNotificationRead).toHaveBeenCalledWith({ id: 'notice-1' })
+    expect(await screen.findByRole('heading', { name: '工作' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '通知，1 条未读' })).toBeTruthy()
+  })
+
+  it('通知列表可以单独清除一条通知', async () => {
+    const user = userEvent.setup()
+    const notices = [
+      {
+        id: 'notice-1', itemId: 'item-1', triggeredAt: '2026-10-27T08:00:00.000Z',
+        groupId: 'group-1', groupName: '工作', itemTitle: '保留通知', isRead: true
+      },
+      {
+        id: 'notice-2', itemId: 'item-2', triggeredAt: '2026-10-27T09:00:00.000Z',
+        groupId: 'group-1', groupName: '工作', itemTitle: '要清除的通知', isRead: false
+      }
+    ]
+    const dismissNotification = vi.fn(async () => ({ ok: true as const, data: undefined }))
+    makeApi({
+      reminders: {
+        listNotifications: vi.fn(async () => ({ ok: true as const, data: notices })),
+        getUnreadCount: vi.fn(async () => ({ ok: true as const, data: 1 })),
+        markNotificationRead: vi.fn(async () => ({ ok: true as const, data: undefined })),
+        dismissNotification,
+        onNotificationsChanged: vi.fn(() => () => undefined)
+      }
+    })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '通知，1 条未读' }))
+
+    await user.click(await screen.findByRole('button', { name: '清除通知：要清除的通知' }))
+
+    expect(dismissNotification).toHaveBeenCalledWith({ id: 'notice-2' })
+    expect(screen.queryByText('要清除的通知')).toBeNull()
+    expect(screen.getByText('保留通知')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '通知' })).toBeTruthy()
   })
 
   it('归档列表可按原分组筛选事项', async () => {

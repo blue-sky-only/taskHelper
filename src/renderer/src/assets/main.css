@@ -265,6 +265,20 @@ input:focus-visible {
   background: var(--accent-soft);
   font-weight: 650;
 }
+.notification-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
 .group-dot {
   width: 7px;
   height: 7px;
@@ -1169,6 +1183,26 @@ h1 {
   height: 9px;
   border-radius: 50%;
   background: var(--warning);
+}
+.notice-row {
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  padding: 9px 10px;
+  border-radius: 6px;
+}
+.notice-row.is-unread {
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+.notice-dot.is-unread {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 14%, transparent);
+}
+.notice-unread-label {
+  color: var(--danger);
+  font-size: 11px;
+  font-weight: 700;
+}
+.notice-dismiss {
+  font-size: 12px;
 }
 .settings-row {
   display: flex;
