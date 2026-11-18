@@ -244,6 +244,7 @@ export interface ReminderNotification {
   groupId: string
   groupName: string
   itemTitle: string
+  isRead: boolean
 }
 
 export interface AppSettings {
@@ -392,6 +393,9 @@ export interface TaskHelperApi {
   }
   reminders: {
     listNotifications(): Promise<ApiResult<ReminderNotification[]>>
+    getUnreadCount(): Promise<ApiResult<number>>
+    markNotificationRead(input: { id: string }): Promise<ApiResult<void>>
+    dismissNotification(input: { id: string }): Promise<ApiResult<void>>
     onNotificationsChanged(listener: () => void): () => void
   }
   settings: {
@@ -580,6 +584,12 @@ export function createTaskHelperApi(
     reminders: {
       listNotifications: () =>
         invoke('reminders:notifications:list') as Promise<ApiResult<ReminderNotification[]>>,
+      getUnreadCount: () =>
+        invoke('reminders:notifications:unread-count') as Promise<ApiResult<number>>,
+      markNotificationRead: (input) =>
+        invoke('reminders:notifications:mark-read', input) as Promise<ApiResult<void>>,
+      dismissNotification: (input) =>
+        invoke('reminders:notifications:dismiss', input) as Promise<ApiResult<void>>,
       onNotificationsChanged: (listener) => subscribeNotifications(listener)
     },
     settings: {

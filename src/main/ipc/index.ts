@@ -24,6 +24,7 @@ type IpcRegistry = Pick<IpcMain, 'handle'>
 export interface IpcIntegrations {
   platform?: NodeJS.Platform
   reminderScheduler?: ReminderScheduler
+  onNotificationsChanged?: () => void
   launchAtLogin?: { get(): boolean; set(enabled: boolean): boolean }
   attachmentFiles?: {
     chooseRootDirectory(): Promise<string | null>
@@ -48,7 +49,7 @@ export function registerTaskHelperIpcHandlers(
   const calendar = createCalendarService(database)
   const quadrants = createQuadrantService(database)
   const archives = createArchiveService(database)
-  const reminders = createReminderService(database)
+  const reminders = createReminderService(database, integrations.onNotificationsChanged)
   const settings = createSettingsService(database)
   const attachmentStorage = createAttachmentStorageService(database)
   const attachmentWorkflow = createAttachmentWorkflow(database, attachmentStorage)
@@ -443,6 +444,13 @@ export function registerTaskHelperIpcHandlers(
     return result
   })
   ipcMain.handle('reminders:notifications:list', () => reminders.listNotifications())
+  ipcMain.handle('reminders:notifications:unread-count', () => reminders.getUnreadCount())
+  ipcMain.handle('reminders:notifications:mark-read', (_event, input) => {
+    return reminders.markNotificationRead((input ?? {}) as { id: string })
+  })
+  ipcMain.handle('reminders:notifications:dismiss', (_event, input) => {
+    return reminders.dismissNotification((input ?? {}) as { id: string })
+  })
   ipcMain.handle('settings:get', () => {
     const result = settings.get()
     if (result.ok && integrations.launchAtLogin) {

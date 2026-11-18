@@ -68,6 +68,7 @@ app.whenReady().then(() => {
   registerTaskHelperIpcHandlers(ipcMain, database, {
     platform: process.platform,
     reminderScheduler,
+    onNotificationsChanged: notifyInAppReminderList,
     attachmentFiles: {
       chooseRootDirectory: async () => {
         const options: Electron.OpenDialogOptions = {

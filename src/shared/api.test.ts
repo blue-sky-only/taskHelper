@@ -2,6 +2,21 @@ import { describe, expect, it, vi } from 'vitest'
 import { createTaskHelperApi } from './api'
 
 describe('preload 提醒事件接口', () => {
+  it('通过类型化 API 查询未读数、标记单条已读和清除单条通知', async () => {
+    const invoke = vi.fn(async () => ({ ok: true as const, data: undefined }))
+    const api = createTaskHelperApi(invoke)
+
+    await api.reminders.getUnreadCount()
+    await api.reminders.markNotificationRead({ id: 'notice-1' })
+    await api.reminders.dismissNotification({ id: 'notice-2' })
+
+    expect(invoke.mock.calls).toEqual([
+      ['reminders:notifications:unread-count'],
+      ['reminders:notifications:mark-read', { id: 'notice-1' }],
+      ['reminders:notifications:dismiss', { id: 'notice-2' }]
+    ])
+  })
+
   it('通过类型化 API 管理专注状态、会话和统计', async () => {
     const invoke = vi.fn(async () => ({ ok: true as const, data: null }))
     const api = createTaskHelperApi(invoke)
