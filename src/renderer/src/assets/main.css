@@ -604,7 +604,7 @@ h1 {
   border-bottom: 1px solid var(--line-soft);
   transition: background-color 120ms ease;
 }
-.item-row:hover {
+.item-row:hover:not([data-task-dragging] *) {
   background: var(--surface-muted);
 }
 .is-overdue {
@@ -735,8 +735,30 @@ h1 {
   border-bottom: 1px solid var(--line-soft);
   transition: background-color 120ms ease;
 }
-.attachment-task-row:hover {
+.attachment-task-row:hover:not([data-task-dragging] *) {
   background: var(--surface-muted);
+}
+[data-task-drag-source] {
+  opacity: 0.45;
+}
+[data-task-drop-edge] {
+  position: relative;
+}
+[data-task-drop-edge]::after {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  content: '';
+}
+[data-task-drop-edge='before']::after {
+  top: 0;
+}
+[data-task-drop-edge='after']::after {
+  bottom: 0;
 }
 /* 窄列将日期放到正文下方，保留右侧操作入口 */
 @container workbench (max-width: 360px) {
@@ -824,8 +846,8 @@ h1 {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.item-row:hover .item-title,
-.attachment-task-row:hover .item-title {
+.item-row:hover:not([data-task-dragging] *) .item-title,
+.attachment-task-row:hover:not([data-task-dragging] *) .item-title {
   color: var(--accent);
 }
 .item-meta {

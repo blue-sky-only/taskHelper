@@ -23,6 +23,33 @@ import App from './App'
 
 const empty = <T,>(): ApiResult<T> => ({ ok: true, data: [] as T })
 
+function makeTaskDrag(): (
+  type: string,
+  target: Element,
+  clientY?: number,
+  relatedTarget?: Element
+) => MouseEvent {
+  const payload = new Map<string, string>()
+  const dataTransfer = {
+    effectAllowed: 'none',
+    dropEffect: 'none',
+    get types() {
+      return [...payload.keys()]
+    },
+    files: [],
+    setData: (type: string, value: string): void => {
+      payload.set(type, value)
+    },
+    getData: (type: string): string => payload.get(type) ?? ''
+  }
+  return (type, target, clientY, relatedTarget) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY, relatedTarget })
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+    fireEvent(target, event)
+    return event
+  }
+}
+
 function makeApi(overrides: Record<string, unknown> = {}): {
   api: TaskHelperApi
   group: Group
@@ -966,6 +993,111 @@ describe('TaskHelper 主界面', () => {
     await user.click(screen.getByRole('menuitem', { name: '编辑' }))
 
     expect(await screen.findByRole('dialog', { name: '编辑附件任务' })).toBeTruthy()
+  })
+
+  it.each([
+    ['事项', 0, 2, 'before', [1, 0, 2]],
+    ['事项', 0, 2, 'after', [1, 2, 0]],
+    ['附件任务', 2, 0, 'before', [2, 0, 1]],
+    ['附件任务', 2, 0, 'after', [0, 2, 1]]
+  ] as const)(
+    '%s拖到目标行 %s → %s 的 %s 落点后才保存顺序',
+    async (kind, from, to, edge, order) => {
+      const { api, group, item, attachmentTask } = makeApi()
+      const tasks = ['第一条', '第二条', '第三条'].map((title, index) => ({
+        id: `task-${index}`,
+        title
+      }))
+      api.temporaryItems.list = vi.fn(async () => ({
+        ok: true as const,
+        data: tasks.map((task) => ({ ...item, ...task }))
+      }))
+      api.attachmentTasks.list = vi.fn(async () => ({
+        ok: true as const,
+        data: tasks.map((task) => ({ ...attachmentTask, ...task }))
+      }))
+      const taskApi = kind === '事项' ? api.temporaryItems : api.attachmentTasks
+      render(<App />)
+
+      const list = within(
+        await screen.findByRole('region', { name: kind === '事项' ? '临时清单' : '附件任务' })
+      )
+      const handle = await list.findByRole('button', { name: `拖动${kind}：${tasks[from].title}` })
+      const rows = list.getAllByRole('listitem')
+      const target = rows[to]
+      vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 100, 300, 60))
+      const drag = makeTaskDrag()
+
+      drag('dragstart', handle)
+      drag('dragover', target, 110)
+      expect(target.getAttribute('data-task-drop-edge')).toBe('before')
+      drag('dragover', target, 150)
+      expect(target.getAttribute('data-task-drop-edge')).toBe('after')
+      expect(list.getAllByRole('listitem')).toEqual(rows)
+      expect(taskApi.reorder).not.toHaveBeenCalled()
+
+      const clientY = edge === 'before' ? 110 : 150
+      drag('dragover', target, clientY)
+      drag('drop', target, clientY)
+      expect(target.hasAttribute('data-task-drop-edge')).toBe(false)
+      expect(taskApi.reorder).toHaveBeenCalledExactlyOnceWith({
+        groupId: group.id,
+        orderedIds: order.map((index) => tasks[index].id)
+      })
+      await waitFor(() =>
+        expect(list.getAllByRole('listitem')).toEqual(order.map((index) => rows[index]))
+      )
+    }
+  )
+
+  it('拖到另一列或完成状态不同的行时清除落点，取消拖动不会排序', async () => {
+    const { api, item, attachmentTask } = makeApi()
+    const target = { ...item, id: 'item-2', title: '同列待办' }
+    const completed = {
+      ...item,
+      id: 'item-3',
+      title: '同列已完成',
+      completedAt: item.dueAt
+    }
+    api.temporaryItems.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [item, target, completed]
+    }))
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    render(<App />)
+
+    const handle = await screen.findByRole('button', { name: `拖动事项：${item.title}` })
+    const sourceRow = handle.closest('li')!
+    const targetRow = screen.getByText(target.title).closest('li')!
+    const completedRow = screen.getByText(completed.title).closest('li')!
+    const attachmentRow = screen.getByText(attachmentTask.title).closest('li')!
+    vi.spyOn(targetRow, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 100, 300, 60))
+    const drag = makeTaskDrag()
+
+    drag('dragstart', handle)
+    expect(sourceRow.hasAttribute('data-task-drag-source')).toBe(true)
+    drag('dragover', targetRow, 110)
+    drag('dragleave', targetRow, 110, screen.getByText(target.title))
+    expect(targetRow.getAttribute('data-task-drop-edge')).toBe('before')
+    drag('dragleave', targetRow, 110, attachmentRow)
+    expect(targetRow.hasAttribute('data-task-drop-edge')).toBe(false)
+
+    for (const invalidRow of [attachmentRow, completedRow, sourceRow]) {
+      drag('dragover', targetRow, 110)
+      expect(drag('dragover', invalidRow, 110).defaultPrevented).toBe(false)
+      expect(invalidRow.hasAttribute('data-task-drop-edge')).toBe(false)
+      expect(targetRow.hasAttribute('data-task-drop-edge')).toBe(false)
+      drag('drop', invalidRow, 110)
+      expect(api.temporaryItems.reorder).not.toHaveBeenCalled()
+      expect(api.attachmentTasks.reorder).not.toHaveBeenCalled()
+    }
+
+    drag('dragover', targetRow, 150)
+    expect(targetRow.getAttribute('data-task-drop-edge')).toBe('after')
+    drag('dragend', handle)
+    expect(sourceRow.hasAttribute('data-task-drag-source')).toBe(false)
+    expect(targetRow.hasAttribute('data-task-drop-edge')).toBe(false)
+    expect(api.temporaryItems.reorder).not.toHaveBeenCalled()
   })
 
   it('通过更多菜单键盘上移临时事项和附件任务并持久保存顺序', async () => {

@@ -26,6 +26,7 @@ import WorkspaceScrollbar from './WorkspaceScrollbar'
 import DateTimePicker from './DateTimePicker'
 import { Icon } from './components/Icon'
 import TaskRowActions from './components/TaskRowActions'
+import useTaskRowDrag, { REORDER_DRAG_TYPE } from './useTaskRowDrag'
 
 type View =
   | 'list'
@@ -293,6 +294,7 @@ function App(): React.JSX.Element {
   const [calendarMode, setCalendarMode] = useState<CalendarMode>('month')
   const [focusArchiveTaskId, setFocusArchiveTaskId] = useState<string | null>(null)
   const [fileDropActive, setFileDropActive] = useState(false)
+  const taskRowDrag = useTaskRowDrag()
   const [pendingAttachmentFiles, setPendingAttachmentFiles] = useState<File[]>([])
   const [pendingAttachmentPaths, setPendingAttachmentPaths] = useState<string[]>([])
   const [notifications, setNotifications] = useState<ReminderNotification[]>([])
@@ -759,7 +761,7 @@ function App(): React.JSX.Element {
 
   function startReorderDrag(event: React.DragEvent, type: string, id: string): void {
     event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('application/x-taskhelper-order', type)
+    event.dataTransfer.setData(REORDER_DRAG_TYPE, type)
     event.dataTransfer.setData('text/plain', id)
   }
 
@@ -1731,12 +1733,12 @@ function App(): React.JSX.Element {
               className="group-nav-item"
               key={group.id}
               onDragOver={(event) => {
-                if (event.dataTransfer.types.includes('application/x-taskhelper-order'))
+                if (!taskRowDrag.dragging && event.dataTransfer.types.includes(REORDER_DRAG_TYPE))
                   event.preventDefault()
               }}
               onDrop={(event) => {
                 event.preventDefault()
-                if (event.dataTransfer.getData('application/x-taskhelper-order') === 'group')
+                if (event.dataTransfer.getData(REORDER_DRAG_TYPE) === 'group')
                   void saveGroupsOrder(
                     moveBefore(groups, event.dataTransfer.getData('text/plain'), group.id)
                   )
@@ -2527,7 +2529,7 @@ function App(): React.JSX.Element {
                 </button>
               </div>
             </header>
-            <div className="workbench-grid">
+            <div className="workbench-grid" data-task-dragging={taskRowDrag.dragging || undefined}>
               <section
                 className={`workbench-column temporary-drop-zone ${fileDropActive ? 'is-drop-active' : ''}`}
                 aria-label="临时清单"
@@ -2544,14 +2546,14 @@ function App(): React.JSX.Element {
                     setFileDropActive(false)
                 }}
                 onDrop={(event) => {
-                  event.preventDefault()
                   setFileDropActive(false)
                   const files = Array.from(event.dataTransfer.files)
-                  if (files.length > 0)
-                    void beginAttachmentTask({
-                      initialTitle: attachmentTaskTitle(files[0].name),
-                      files
-                    })
+                  if (files.length === 0) return
+                  event.preventDefault()
+                  void beginAttachmentTask({
+                    initialTitle: attachmentTaskTitle(files[0].name),
+                    files
+                  })
                 }}
                 onPaste={(event) => {
                   const files = Array.from(event.clipboardData.files)
@@ -2590,32 +2592,7 @@ function App(): React.JSX.Element {
                         id={`item-${item.id}`}
                         className={`item-row ${item.completedAt ? 'is-complete' : ''} ${isOverdue(item.dueAt, item.completedAt) ? 'is-overdue' : ''}`}
                         key={item.id}
-                        onDragOver={(event) => {
-                          if (event.dataTransfer.types.includes('application/x-taskhelper-order'))
-                            event.preventDefault()
-                        }}
-                        onDrop={(event) => {
-                          if (
-                            event.dataTransfer.getData('application/x-taskhelper-order') !== 'item'
-                          )
-                            return
-                          event.preventDefault()
-                          const sourceItem = orderedItems.find(
-                            ({ id }) => id === event.dataTransfer.getData('text/plain')
-                          )
-                          if (
-                            !sourceItem ||
-                            Boolean(sourceItem.completedAt) !== Boolean(item.completedAt)
-                          )
-                            return
-                          void saveItemsOrder(
-                            moveBefore(
-                              orderedItems,
-                              event.dataTransfer.getData('text/plain'),
-                              item.id
-                            )
-                          )
-                        }}
+                        {...taskRowDrag.rowProps('item', item, orderedItems, saveItemsOrder)}
                       >
                         <button
                           className={`check-button ${item.completedAt ? 'checked' : ''} ${isOverdue(item.dueAt, item.completedAt) ? 'overdue-check-offset' : ''}`}
@@ -2652,7 +2629,10 @@ function App(): React.JSX.Element {
                         <TaskRowActions
                           typeLabel="事项"
                           title={item.title}
-                          onDragStart={(event) => startReorderDrag(event, 'item', item.id)}
+                          onDragStart={(event) => {
+                            startReorderDrag(event, 'item', item.id)
+                            taskRowDrag.start('item', item)
+                          }}
                           onMove={(direction) =>
                             void saveItemsOrder(moveBy(orderedItems, index, direction))
                           }
@@ -2704,33 +2684,12 @@ function App(): React.JSX.Element {
                       <li
                         className={`attachment-task-row ${task.completedAt ? 'is-complete' : ''} ${isOverdue(task.dueAt, task.completedAt) ? 'is-overdue' : ''}`}
                         key={task.id}
-                        onDragOver={(event) => {
-                          if (event.dataTransfer.types.includes('application/x-taskhelper-order'))
-                            event.preventDefault()
-                        }}
-                        onDrop={(event) => {
-                          if (
-                            event.dataTransfer.getData('application/x-taskhelper-order') !==
-                            'attachment-task'
-                          )
-                            return
-                          event.preventDefault()
-                          const sourceTask = orderedAttachmentTasks.find(
-                            ({ id }) => id === event.dataTransfer.getData('text/plain')
-                          )
-                          if (
-                            !sourceTask ||
-                            Boolean(sourceTask.completedAt) !== Boolean(task.completedAt)
-                          )
-                            return
-                          void saveAttachmentTasksOrder(
-                            moveBefore(
-                              orderedAttachmentTasks,
-                              event.dataTransfer.getData('text/plain'),
-                              task.id
-                            )
-                          )
-                        }}
+                        {...taskRowDrag.rowProps(
+                          'attachment-task',
+                          task,
+                          orderedAttachmentTasks,
+                          saveAttachmentTasksOrder
+                        )}
                       >
                         <button
                           className={`check-button ${task.completedAt ? 'checked' : ''} ${isOverdue(task.dueAt, task.completedAt) ? 'overdue-check-offset' : ''}`}
@@ -2767,9 +2726,10 @@ function App(): React.JSX.Element {
                         <TaskRowActions
                           typeLabel="附件任务"
                           title={task.title}
-                          onDragStart={(event) =>
+                          onDragStart={(event) => {
                             startReorderDrag(event, 'attachment-task', task.id)
-                          }
+                            taskRowDrag.start('attachment-task', task)
+                          }}
                           onMove={(direction) =>
                             void saveAttachmentTasksOrder(
                               moveBy(orderedAttachmentTasks, index, direction)
