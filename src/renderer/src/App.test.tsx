@@ -8,6 +8,7 @@ import type {
   AttachmentTask,
   Countdown,
   Group,
+  GroupWithCount,
   FocusSession,
   FocusSnapshot,
   FocusStats,
@@ -103,6 +104,7 @@ function makeApi(overrides: Record<string, unknown> = {}): {
     },
     groups: {
       list: vi.fn(async () => ({ ok: true, data: [group] })),
+      listWithCounts: vi.fn(async () => ({ ok: true, data: [{ ...group, pendingCount: 0 }] })),
       reorder: vi.fn(async () => ({ ok: true, data: undefined })),
       create: vi.fn(async ({ name }: { name: string }) => ({ ok: true, data: { ...group, name } })),
       rename: vi.fn(async () => ({ ok: true, data: group })),
@@ -296,6 +298,10 @@ describe('TaskHelper 主界面', () => {
       groups: {
         ...makeApiGroupsEmpty(),
         list: vi.fn(async () => ({ ok: true as const, data: [group] })),
+        listWithCounts: vi.fn(async () => ({
+          ok: true as const,
+          data: [{ ...group, pendingCount: 0 }]
+        })),
         delete: vi.fn(async () => ({
           ok: false as const,
           error: { code: 'GROUP_NOT_EMPTY' as const, message: '请先删除分组中的事项。' }
@@ -914,13 +920,19 @@ describe('TaskHelper 主界面', () => {
     expect(document.getElementById(`archive-task-${attachmentTask.id}`)).toBeTruthy()
   })
 
-  it('通过键盘上移按钮持久调整分组、临时事项和附件任务顺序', async () => {
+  it('通过键盘上移按钮持久调整临时事项和附件任务顺序', async () => {
     const user = userEvent.setup()
     const { api, group, item, attachmentTask } = makeApi()
     const secondGroup: Group = { ...group, id: 'group-2', name: '生活' }
     const secondItem: TemporaryItem = { ...item, id: 'item-2', title: '买菜' }
     const secondTask: AttachmentTask = { ...attachmentTask, id: 'attachment-2', title: '整理照片' }
-    api.groups.list = vi.fn(async () => ({ ok: true as const, data: [group, secondGroup] }))
+    api.groups.listWithCounts = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        { ...group, pendingCount: 0 },
+        { ...secondGroup, pendingCount: 0 }
+      ]
+    }))
     api.temporaryItems.list = vi.fn(async () => ({ ok: true as const, data: [item, secondItem] }))
     api.attachmentTasks.list = vi.fn(async () => ({
       ok: true as const,
@@ -929,8 +941,6 @@ describe('TaskHelper 主界面', () => {
     render(<App />)
     await screen.findByRole('heading', { name: group.name })
 
-    await user.click(screen.getByRole('button', { name: `上移分组：${secondGroup.name}` }))
-    expect(api.groups.reorder).toHaveBeenCalledWith({ orderedIds: [secondGroup.id, group.id] })
     await user.click(screen.getByRole('button', { name: secondGroup.name }))
     await screen.findByText('买菜')
 
@@ -1005,10 +1015,16 @@ describe('TaskHelper 主界面', () => {
     ).toBe(true)
   })
 
-  it('拖动分组手柄时提交新的完整顺序', async () => {
+  it('拖动分组行时提交新的完整顺序', async () => {
     const { api, group } = makeApi()
     const secondGroup: Group = { ...group, id: 'group-2', name: '生活' }
-    api.groups.list = vi.fn(async () => ({ ok: true as const, data: [group, secondGroup] }))
+    api.groups.listWithCounts = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        { ...group, pendingCount: 0 },
+        { ...secondGroup, pendingCount: 0 }
+      ]
+    }))
     render(<App />)
     await screen.findByRole('heading', { name: group.name })
     const stored = new Map<string, string>()
@@ -1020,14 +1036,40 @@ describe('TaskHelper 主界面', () => {
         return [...stored.keys()]
       }
     }
-    const handle = screen.getByRole('button', { name: `拖动分组：${group.name}` })
+    const row = screen.getByRole('button', { name: group.name })
+    expect(row.getAttribute('draggable')).toBe('true')
     const target = screen.getByRole('button', { name: secondGroup.name }).parentElement
     if (!target) throw new Error('目标分组行应存在')
-    fireEvent.dragStart(handle, { dataTransfer })
+    fireEvent.dragStart(row, { dataTransfer })
     fireEvent.dragOver(target, { dataTransfer })
     fireEvent.drop(target, { dataTransfer })
 
     expect(api.groups.reorder).toHaveBeenCalledWith({ orderedIds: [secondGroup.id, group.id] })
+  })
+
+  it('分组行显示未完成数量，不再提供上下移动按钮与独立拖动手柄', async () => {
+    const { api, group, item } = makeApi()
+    const secondGroup: Group = { ...group, id: 'group-2', name: '生活' }
+    api.groups.listWithCounts = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        { ...group, pendingCount: 0 },
+        { ...secondGroup, pendingCount: 5 }
+      ]
+    }))
+    api.temporaryItems.list = vi.fn(async () => ({ ok: true as const, data: [item] }))
+    render(<App />)
+    await screen.findByRole('heading', { name: group.name })
+
+    const nav = screen.getByRole('navigation', { name: '任务分组' })
+    // 未选中的分组显示数据库给出的未完成数量
+    expect(within(nav).getByText('5')).toBeTruthy()
+    // 当前分组的数量按已加载的事项实时计算
+    expect(await within(nav).findByText('1')).toBeTruthy()
+    expect(within(nav).getByRole('button', { name: `更多分组选项：${group.name}` })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: `上移分组：${group.name}` })).toBeNull()
+    expect(screen.queryByRole('button', { name: `下移分组：${group.name}` })).toBeNull()
+    expect(screen.queryByRole('button', { name: `拖动分组：${group.name}` })).toBeNull()
   })
 
   it('月历点击未归档临时事项打开编辑，点击附件任务进入详情', async () => {
@@ -1979,10 +2021,10 @@ describe('TaskHelper 主界面', () => {
     const { api } = makeApi({
       groups: {
         ...makeApiGroupsEmpty(),
-        list: vi
+        listWithCounts: vi
           .fn()
-          .mockResolvedValueOnce({ ok: true, data: [] as Group[] })
-          .mockResolvedValue({ ok: true, data: [createdGroup] }),
+          .mockResolvedValueOnce({ ok: true, data: [] as GroupWithCount[] })
+          .mockResolvedValue({ ok: true, data: [{ ...createdGroup, pendingCount: 0 }] }),
         create: vi.fn(async ({ name }: { name: string }) => ({
           ok: true,
           data: { ...createdGroup, name }
@@ -2172,7 +2214,10 @@ describe('TaskHelper 主界面', () => {
     makeApi({
       groups: {
         ...makeApiGroupsEmpty(),
-        list: vi.fn(async () => ({ ok: true as const, data: groups }))
+        listWithCounts: vi.fn(async () => ({
+          ok: true as const,
+          data: groups.map((group) => ({ ...group, pendingCount: 0 }))
+        }))
       },
       archives: {
         listTemporary,
@@ -2284,7 +2329,13 @@ describe('TaskHelper 主界面', () => {
     makeApi({
       groups: {
         ...makeApiGroupsEmpty(),
-        list: vi.fn(async () => ({ ok: true as const, data: [groupA, groupB] }))
+        listWithCounts: vi.fn(async () => ({
+          ok: true as const,
+          data: [
+            { ...groupA, pendingCount: 0 },
+            { ...groupB, pendingCount: 0 }
+          ]
+        }))
       },
       settings: {
         get: vi.fn(async () => ({
@@ -2307,6 +2358,7 @@ describe('TaskHelper 主界面', () => {
 function makeApiGroupsEmpty(): TaskHelperApi['groups'] {
   return {
     list: vi.fn(async () => ({ ok: true as const, data: [] as Group[] })),
+    listWithCounts: vi.fn(async () => ({ ok: true as const, data: [] as GroupWithCount[] })),
     reorder: vi.fn(async () => ({ ok: true as const, data: undefined })),
     create: vi.fn(async () => ({ ok: true as const, data: {} as Group })),
     rename: vi.fn(async () => ({ ok: true as const, data: {} as Group })),

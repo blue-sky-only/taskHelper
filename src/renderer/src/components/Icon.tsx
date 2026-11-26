@@ -13,6 +13,7 @@ export type IconName =
   | 'settings'
   | 'plus'
   | 'more'
+  | 'moreVertical'
   | 'up'
   | 'down'
   | 'left'
@@ -90,6 +91,13 @@ const PATHS: Record<IconName, ReactNode> = {
       <circle cx="5.5" cy="12" r="1.4" />
       <circle cx="12" cy="12" r="1.4" />
       <circle cx="18.5" cy="12" r="1.4" />
+    </>
+  ),
+  moreVertical: (
+    <>
+      <circle cx="12" cy="5.5" r="1.4" />
+      <circle cx="12" cy="12" r="1.4" />
+      <circle cx="12" cy="18.5" r="1.4" />
     </>
   ),
   up: <path d="m6.5 14.5 5.5-5.5 5.5 5.5" />,

@@ -223,10 +223,59 @@ input:focus-visible {
 .group-nav-item > .nav-row {
   flex: 1;
   min-width: 0;
+  cursor: grab;
 }
-.order-keyboard-actions {
-  display: flex;
-  padding-right: 4px;
+.group-nav-item > .nav-row:active {
+  cursor: grabbing;
+}
+.group-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 右侧默认显示未完成数量，悬停或聚焦时切换为更多菜单 */
+.group-tail {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  flex: 0 0 30px;
+}
+.group-count {
+  grid-area: 1 / 1;
+  color: var(--ink-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition: opacity 120ms ease;
+}
+.group-menu-trigger {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--ink-secondary);
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.group-menu-trigger:hover {
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+.group-nav-item:hover .group-count,
+.group-nav-item:focus-within .group-count {
+  opacity: 0;
+}
+.group-nav-item:hover .group-menu-trigger,
+.group-nav-item:focus-within .group-menu-trigger {
+  opacity: 1;
 }
 .order-button,
 .order-drag-handle {
@@ -247,19 +296,6 @@ input:focus-visible {
 .order-drag-handle {
   cursor: grab;
   touch-action: none;
-}
-.group-menu-trigger {
-  display: grid;
-  place-items: center;
-  flex: 0 0 26px;
-  width: 26px;
-  min-height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  color: var(--ink-secondary);
-  background: transparent;
-  cursor: pointer;
 }
 .group-menu-trigger:hover,
 .group-menu-trigger[aria-expanded='true'] {
@@ -304,7 +340,7 @@ input:focus-visible {
   opacity: 0.3;
   cursor: default;
 }
-.order-keyboard-actions button:focus-visible,
+.order-button:focus-visible,
 .order-drag-handle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;

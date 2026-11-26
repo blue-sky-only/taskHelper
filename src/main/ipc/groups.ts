@@ -6,6 +6,7 @@ export function registerGroupIpcHandlers(
   groups: GroupService
 ): void {
   ipcMain.handle('groups:list', () => groups.list())
+  ipcMain.handle('groups:list-with-counts', () => groups.listWithCounts())
   ipcMain.handle('groups:reorder', (_event, input) =>
     groups.reorder((input ?? {}) as { orderedIds: string[] })
   )
