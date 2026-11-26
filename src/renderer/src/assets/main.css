@@ -598,9 +598,9 @@ h1 {
 .task-tag-editor {
   min-width: 0;
   margin: 14px 0 4px;
-  padding: 10px 12px 12px;
+  padding: 12px 14px 14px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 12px;
 }
 .tag-editor-heading {
   display: flex;
@@ -1347,14 +1347,15 @@ h1 {
   accent-color: var(--accent);
 }
 .settings-theme-row select {
-  min-width: 160px;
-  min-height: 34px;
-  padding: 0 10px;
+  min-width: 170px;
+  min-height: 38px;
+  padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 10px;
   color: var(--ink);
   background: var(--surface);
   font: inherit;
+  font-size: 14px;
 }
 .settings-note {
   margin-top: 20px;
@@ -1645,18 +1646,18 @@ h1 {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgb(14 24 26 / 32%);
-  backdrop-filter: blur(3px);
+  background: rgb(0 0 0 / 34%);
+  backdrop-filter: blur(6px);
 }
 .dialog {
   display: grid;
-  gap: 17px;
-  width: min(100%, 420px);
-  padding: 24px;
+  gap: 18px;
+  width: min(100%, 430px);
+  padding: 22px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 16px;
   background: var(--surface);
-  box-shadow: 0 18px 60px rgb(0 0 0 / 17%);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 18%);
 }
 .task-dialog {
   width: min(100%, 520px);
@@ -1665,29 +1666,36 @@ h1 {
 }
 .dialog h2 {
   margin: 0;
-  font-size: 17px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
 .dialog p {
   margin: 0;
   color: var(--ink-secondary);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 .dialog label {
   display: grid;
-  gap: 7px;
+  gap: 6px;
   color: var(--ink-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .dialog input:not([type='checkbox']) {
-  min-height: 38px;
+  min-height: 40px;
   width: 100%;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 10px;
   color: var(--ink);
-  background: var(--canvas);
-  font-size: 13px;
+  background: var(--surface);
+  font-size: 14px;
+  transition: border-color 120ms ease;
+}
+.dialog input:not([type='checkbox']):hover {
+  border-color: var(--ink-tertiary);
 }
 .date-time-picker {
   position: relative;
@@ -1696,6 +1704,7 @@ h1 {
 .dialog .date-time-picker .date-time-trigger {
   min-height: 44px;
   padding: 10px 12px;
+  border-radius: 10px;
   cursor: pointer;
 }
 .date-time-trigger::placeholder {
@@ -1705,19 +1714,19 @@ h1 {
   position: fixed;
   z-index: 30;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 140px;
+  grid-template-columns: minmax(0, 1fr) 148px;
   align-items: center;
-  gap: 12px;
-  width: min(452px, calc(100vw - 24px));
+  gap: 14px;
+  width: min(468px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
   min-width: 0;
   overflow: hidden;
-  padding: 12px;
+  padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 16px;
   color: var(--ink);
   background: var(--surface);
-  box-shadow: 0 12px 32px #0002;
+  box-shadow: 0 18px 48px rgb(0 0 0 / 16%);
 }
 .date-time-month,
 .date-time-weekdays,
@@ -1758,14 +1767,15 @@ h1 {
 .date-time-day-empty {
   display: grid;
   width: 100%;
-  height: 32px;
+  height: 34px;
   place-items: center;
   border: 0;
-  border-radius: 6px;
+  border-radius: 9px;
   color: var(--ink);
   background: transparent;
-  font: inherit;
-  font-size: 13px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 .date-time-days button {
   cursor: pointer;
@@ -1834,7 +1844,7 @@ h1 {
   display: grid;
   height: 28px;
   place-items: center;
-  border-radius: 5px;
+  border-radius: 8px;
   font-family: var(--font-display);
   color: var(--ink-secondary);
   scroll-snap-align: center;
@@ -1885,22 +1895,22 @@ h1 {
 }
 .dialog textarea {
   width: 100%;
-  min-height: 60px;
-  padding: 9px 10px;
+  min-height: 72px;
+  padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 10px;
   color: var(--ink);
-  background: var(--canvas);
+  background: var(--surface);
   font: inherit;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 1.55;
   resize: vertical;
 }
 .dialog-actions {
   display: flex;
   justify-content: end;
-  gap: 7px;
-  margin-top: 4px;
+  gap: 8px;
+  margin-top: 2px;
 }
 .destructive-button {
   border-color: var(--danger);
@@ -2485,13 +2495,14 @@ h1 {
   font-size: 12px;
 }
 .archive-filter select {
-  min-height: 34px;
-  padding: 0 26px 0 10px;
+  min-height: 36px;
+  padding: 0 28px 0 12px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 10px;
   color: var(--ink);
   background: var(--surface);
   font: inherit;
+  font-size: 14px;
 }
 .archive-kind-switch {
   display: flex;
@@ -2522,12 +2533,13 @@ h1 {
 }
 .calendar-view-select {
   min-height: 36px;
-  padding: 0 28px 0 11px;
+  padding: 0 30px 0 13px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 100px;
   color: var(--ink);
   background: var(--surface);
   font: inherit;
+  font-size: 14px;
   cursor: pointer;
 }
 .calendar-navigation {
@@ -2837,12 +2849,14 @@ h1 {
 .quadrant-filters select {
   width: 100%;
   min-width: 0;
-  padding: 7px 10px;
+  min-height: 38px;
+  padding: 0 30px 0 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 10px;
   color: var(--ink);
   background: var(--surface);
   font: inherit;
+  font-size: 14px;
 }
 .quadrant-board {
   display: grid;
