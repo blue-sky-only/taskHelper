@@ -25,6 +25,7 @@ import HabitsPage from './HabitsPage'
 import WorkspaceScrollbar from './WorkspaceScrollbar'
 import DateTimePicker from './DateTimePicker'
 import { Icon } from './components/Icon'
+import TaskRowActions from './components/TaskRowActions'
 
 type View =
   | 'list'
@@ -2648,56 +2649,37 @@ function App(): React.JSX.Element {
                           <span>{isOverdue(item.dueAt, item.completedAt) ? '已逾期' : '截止'}</span>
                           {displayDate(item.dueAt)}
                         </div>
-                        <div className="item-actions">
-                          <button
-                            className="order-drag-handle"
-                            draggable
-                            aria-label={`拖动事项：${item.title}`}
-                            onDragStart={(event) => startReorderDrag(event, 'item', item.id)}
-                          >
-                            <Icon name="grip" />
-                          </button>
-                          <button
-                            className="order-button"
-                            aria-label={`上移事项：${item.title}`}
-                            disabled={
-                              index === 0 ||
-                              Boolean(item.completedAt) !==
-                                Boolean(orderedItems[index - 1]?.completedAt)
+                        <TaskRowActions
+                          typeLabel="事项"
+                          title={item.title}
+                          onDragStart={(event) => startReorderDrag(event, 'item', item.id)}
+                          onMove={(direction) =>
+                            void saveItemsOrder(moveBy(orderedItems, index, direction))
+                          }
+                          canMoveUp={
+                            index > 0 &&
+                            Boolean(item.completedAt) ===
+                              Boolean(orderedItems[index - 1].completedAt)
+                          }
+                          canMoveDown={
+                            index < orderedItems.length - 1 &&
+                            Boolean(item.completedAt) ===
+                              Boolean(orderedItems[index + 1].completedAt)
+                          }
+                          actions={[
+                            {
+                              label: '编辑',
+                              icon: 'edit',
+                              onSelect: () => void openItemDialog(item)
+                            },
+                            {
+                              label: '删除',
+                              icon: 'trash',
+                              danger: true,
+                              onSelect: () => setDialog({ kind: 'delete-item', item })
                             }
-                            onClick={() => void saveItemsOrder(moveBy(orderedItems, index, -1))}
-                          >
-                            <Icon name="up" />
-                          </button>
-                          <button
-                            className="order-button"
-                            aria-label={`下移事项：${item.title}`}
-                            disabled={
-                              index === orderedItems.length - 1 ||
-                              Boolean(item.completedAt) !==
-                                Boolean(orderedItems[index + 1]?.completedAt)
-                            }
-                            onClick={() => void saveItemsOrder(moveBy(orderedItems, index, 1))}
-                          >
-                            <Icon name="down" />
-                          </button>
-                          <button
-                            className="icon-button"
-                            aria-label={`编辑${item.title}`}
-                            onClick={() => {
-                              void openItemDialog(item)
-                            }}
-                          >
-                            编辑
-                          </button>
-                          <button
-                            className="icon-button danger-text"
-                            aria-label={`删除${item.title}`}
-                            onClick={() => setDialog({ kind: 'delete-item', item })}
-                          >
-                            删除
-                          </button>
-                        </div>
+                          ]}
+                        />
                       </li>
                     ))}
                   </ul>
@@ -2782,66 +2764,49 @@ function App(): React.JSX.Element {
                           <span>{isOverdue(task.dueAt, task.completedAt) ? '已逾期' : '截止'}</span>
                           {displayDate(task.dueAt)}
                         </div>
-                        <div className="item-actions">
-                          <button
-                            className="order-drag-handle"
-                            draggable
-                            aria-label={`拖动附件任务：${task.title}`}
-                            onDragStart={(event) =>
-                              startReorderDrag(event, 'attachment-task', task.id)
-                            }
-                          >
-                            <Icon name="grip" />
-                          </button>
-                          <button
-                            className="order-button"
-                            aria-label={`上移附件任务：${task.title}`}
-                            disabled={
-                              index === 0 ||
-                              Boolean(task.completedAt) !==
-                                Boolean(orderedAttachmentTasks[index - 1]?.completedAt)
-                            }
-                            onClick={() =>
-                              void saveAttachmentTasksOrder(
-                                moveBy(orderedAttachmentTasks, index, -1)
-                              )
-                            }
-                          >
-                            <Icon name="up" />
-                          </button>
-                          <button
-                            className="order-button"
-                            aria-label={`下移附件任务：${task.title}`}
-                            disabled={
-                              index === orderedAttachmentTasks.length - 1 ||
-                              Boolean(task.completedAt) !==
-                                Boolean(orderedAttachmentTasks[index + 1]?.completedAt)
-                            }
-                            onClick={() =>
-                              void saveAttachmentTasksOrder(
-                                moveBy(orderedAttachmentTasks, index, 1)
-                              )
-                            }
-                          >
-                            <Icon name="down" />
-                          </button>
-                          {task.completedAt && unfinishedSubtaskCounts[task.id] !== undefined && (
-                            <button
-                              className="quiet-button"
-                              aria-label={
-                                unfinishedSubtaskCounts[task.id] === 0
-                                  ? `归档任务：${task.title}`
-                                  : `归档任务：${task.title}（还有 ${unfinishedSubtaskCounts[task.id]} 项子任务未完成）`
-                              }
-                              disabled={unfinishedSubtaskCounts[task.id] > 0}
-                              onClick={() => setDialog({ kind: 'archive-attachment-task', task })}
-                            >
-                              {unfinishedSubtaskCounts[task.id] === 0
-                                ? '归档'
-                                : `还有 ${unfinishedSubtaskCounts[task.id]} 项子任务未完成`}
-                            </button>
-                          )}
-                        </div>
+                        <TaskRowActions
+                          typeLabel="附件任务"
+                          title={task.title}
+                          onDragStart={(event) =>
+                            startReorderDrag(event, 'attachment-task', task.id)
+                          }
+                          onMove={(direction) =>
+                            void saveAttachmentTasksOrder(
+                              moveBy(orderedAttachmentTasks, index, direction)
+                            )
+                          }
+                          canMoveUp={
+                            index > 0 &&
+                            Boolean(task.completedAt) ===
+                              Boolean(orderedAttachmentTasks[index - 1].completedAt)
+                          }
+                          canMoveDown={
+                            index < orderedAttachmentTasks.length - 1 &&
+                            Boolean(task.completedAt) ===
+                              Boolean(orderedAttachmentTasks[index + 1].completedAt)
+                          }
+                          actions={[
+                            {
+                              label: '编辑',
+                              icon: 'edit',
+                              onSelect: () => void editAttachmentTask(task)
+                            },
+                            ...(task.completedAt && unfinishedSubtaskCounts[task.id] !== undefined
+                              ? [
+                                  {
+                                    label:
+                                      unfinishedSubtaskCounts[task.id] === 0
+                                        ? '归档'
+                                        : `还有 ${unfinishedSubtaskCounts[task.id]} 项子任务未完成`,
+                                    icon: 'archive' as const,
+                                    disabled: unfinishedSubtaskCounts[task.id] > 0,
+                                    onSelect: () =>
+                                      setDialog({ kind: 'archive-attachment-task', task })
+                                  }
+                                ]
+                              : [])
+                          ]}
+                        />
                       </li>
                     ))}
                   </ul>

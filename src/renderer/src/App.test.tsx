@@ -575,7 +575,8 @@ describe('TaskHelper 主界面', () => {
     }))
     render(<App />)
 
-    await user.click(await screen.findByRole('button', { name: '编辑交付报告' }))
+    await user.click(await screen.findByRole('button', { name: '更多事项操作：交付报告' }))
+    await user.click(screen.getByRole('menuitem', { name: '编辑' }))
     const editDialog = await screen.findByRole('dialog', { name: '编辑事项' })
     const titleInput = within(editDialog).getByLabelText('事项名称')
     await user.clear(titleInput)
@@ -614,7 +615,8 @@ describe('TaskHelper 主界面', () => {
       .mockResolvedValueOnce({ ok: true as const, data: attachmentTask })
     render(<App />)
 
-    await user.click(await screen.findByRole('button', { name: '编辑交付报告' }))
+    await user.click(await screen.findByRole('button', { name: '更多事项操作：交付报告' }))
+    await user.click(screen.getByRole('menuitem', { name: '编辑' }))
     await user.click(
       within(await screen.findByRole('dialog', { name: '编辑事项' })).getByRole('button', {
         name: '转为附件任务'
@@ -920,7 +922,53 @@ describe('TaskHelper 主界面', () => {
     expect(document.getElementById(`archive-task-${attachmentTask.id}`)).toBeTruthy()
   })
 
-  it('通过键盘上移按钮持久调整临时事项和附件任务顺序', async () => {
+  it('事项行保留截止日期和拖动入口，菜单收起时隐藏删除操作', async () => {
+    const user = userEvent.setup()
+    const { api, item } = makeApi()
+    api.temporaryItems.list = vi.fn(async () => ({ ok: true as const, data: [item] }))
+    render(<App />)
+
+    const row = (await screen.findByText(item.title)).closest('li')!
+    expect(within(row).getByText(/10月28日/)).toBeTruthy()
+    expect(within(row).getByRole('button', { name: '拖动事项：交付报告' }).draggable).toBe(true)
+    expect(within(row).queryAllByRole('button', { name: /上移|下移|编辑|删除/ })).toHaveLength(0)
+    const trigger = within(row).getByRole('button', { name: '更多事项操作：交付报告' })
+
+    await user.click(trigger)
+    await user.keyboard('{End}')
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: '删除' }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+
+    await user.click(trigger)
+    await user.click(within(row).getByText(item.title))
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    await user.click(trigger)
+    await user.click(screen.getByRole('menuitem', { name: '删除' }))
+    expect(screen.getByRole('alertdialog', { name: '永久删除事项？' })).toBeTruthy()
+    expect(api.temporaryItems.delete).not.toHaveBeenCalled()
+  })
+
+  it('可从附件任务行的更多菜单直接打开编辑表单', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask } = makeApi()
+    api.attachmentTasks.list = vi.fn(async () => ({ ok: true as const, data: [attachmentTask] }))
+    render(<App />)
+
+    const link = await screen.findByRole('button', { name: '打开附件任务：客户提案' })
+    const row = link.closest('li')!
+    expect(within(row).getByText(/10月30日/)).toBeTruthy()
+    expect(within(row).getByRole('button', { name: '拖动附件任务：客户提案' }).draggable).toBe(true)
+    await user.click(within(row).getByRole('button', { name: '更多附件任务操作：客户提案' }))
+    expect(screen.queryByRole('menuitem', { name: '归档' })).toBeNull()
+    await user.click(screen.getByRole('menuitem', { name: '编辑' }))
+
+    expect(await screen.findByRole('dialog', { name: '编辑附件任务' })).toBeTruthy()
+  })
+
+  it('通过更多菜单键盘上移临时事项和附件任务并持久保存顺序', async () => {
     const user = userEvent.setup()
     const { api, group, item, attachmentTask } = makeApi()
     const secondGroup: Group = { ...group, id: 'group-2', name: '生活' }
@@ -944,12 +992,17 @@ describe('TaskHelper 主界面', () => {
     await user.click(screen.getByRole('button', { name: secondGroup.name }))
     await screen.findByText('买菜')
 
-    await user.click(screen.getByRole('button', { name: '上移事项：买菜' }))
+    const itemMenuButton = screen.getByRole('button', { name: '更多事项操作：买菜' })
+    itemMenuButton.focus()
+    await user.keyboard('{Enter}')
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: '上移' }))
+    await user.keyboard('{Enter}')
     expect(api.temporaryItems.reorder).toHaveBeenCalledWith({
       groupId: secondGroup.id,
       orderedIds: [secondItem.id, item.id]
     })
-    await user.click(screen.getByRole('button', { name: '上移附件任务：整理照片' }))
+    await user.click(screen.getByRole('button', { name: '更多附件任务操作：整理照片' }))
+    await user.click(screen.getByRole('menuitem', { name: '上移' }))
     expect(api.attachmentTasks.reorder).toHaveBeenCalledWith({
       groupId: secondGroup.id,
       orderedIds: [secondTask.id, attachmentTask.id]
@@ -1001,18 +1054,16 @@ describe('TaskHelper 主界面', () => {
     expect(temporaryRows[1].textContent).toContain('已完成事项')
     expect(attachmentRows[0].textContent).toContain('待办附件任务')
     expect(attachmentRows[1].textContent).toContain('已完成附件任务')
-    expect(
-      screen.getByRole('button', { name: '上移事项：已完成事项' }).hasAttribute('disabled')
-    ).toBe(true)
-    expect(
-      screen.getByRole('button', { name: '下移事项：待办事项' }).hasAttribute('disabled')
-    ).toBe(true)
-    expect(
-      screen.getByRole('button', { name: '上移附件任务：已完成附件任务' }).hasAttribute('disabled')
-    ).toBe(true)
-    expect(
-      screen.getByRole('button', { name: '下移附件任务：待办附件任务' }).hasAttribute('disabled')
-    ).toBe(true)
+    const user = userEvent.setup()
+    for (const [row, action] of [
+      ['更多事项操作：已完成事项', '上移'],
+      ['更多事项操作：待办事项', '下移'],
+      ['更多附件任务操作：已完成附件任务', '上移'],
+      ['更多附件任务操作：待办附件任务', '下移']
+    ]) {
+      await user.click(screen.getByRole('button', { name: row }))
+      expect(screen.getByRole('menuitem', { name: action })).toHaveProperty('disabled', true)
+    }
   })
 
   it('拖动分组行时提交新的完整顺序', async () => {
@@ -2274,7 +2325,8 @@ describe('TaskHelper 主界面', () => {
 
     render(<App />)
 
-    await user.click(await screen.findByRole('button', { name: '归档任务：客户提案' }))
+    await user.click(await screen.findByRole('button', { name: '更多附件任务操作：客户提案' }))
+    await user.click(screen.getByRole('menuitem', { name: '归档' }))
     expect(screen.getByRole('alertdialog', { name: '归档附件任务？' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: '确认归档' }))
 
@@ -2305,11 +2357,13 @@ describe('TaskHelper 主界面', () => {
 
     render(<App />)
 
-    expect(
-      await screen.findByRole('button', {
-        name: '归档任务：客户提案（还有 1 项子任务未完成）'
-      })
-    ).toHaveProperty('disabled', true)
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('button', { name: '更多附件任务操作：客户提案' }))
+    expect(await screen.findByRole('menuitem', { name: '还有 1 项子任务未完成' })).toHaveProperty(
+      'disabled',
+      true
+    )
     expect(api.attachmentTasks.archive).not.toHaveBeenCalled()
   })
 
