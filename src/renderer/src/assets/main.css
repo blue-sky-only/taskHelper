@@ -277,7 +277,7 @@ input:focus-visible {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
-  box-shadow: 0 8px 24px rgb(20 40 42 / 18%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
 }
 .group-actions-menu button {
   min-height: 34px;
@@ -898,19 +898,54 @@ h1 {
   background: color-mix(in srgb, var(--countdown-accent, var(--accent)) 5%, var(--surface));
 }
 .countdown-ocean {
-  --countdown-accent: #368a82;
+  --countdown-accent: #2c756c;
 }
 .countdown-sunrise {
-  --countdown-accent: #b66d32;
+  --countdown-accent: #a55b26;
 }
 .countdown-forest {
-  --countdown-accent: #56805a;
+  --countdown-accent: #48714d;
 }
 .countdown-plum {
-  --countdown-accent: #795f91;
+  --countdown-accent: #6b5285;
 }
 .countdown-graphite {
-  --countdown-accent: #637278;
+  --countdown-accent: #545f65;
+}
+
+/* 深色模式下提亮倒数日配色，保证数字可读 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .countdown-ocean {
+    --countdown-accent: #74c7bb;
+  }
+  :root:not([data-theme='light']) .countdown-sunrise {
+    --countdown-accent: #e3a166;
+  }
+  :root:not([data-theme='light']) .countdown-forest {
+    --countdown-accent: #93c79a;
+  }
+  :root:not([data-theme='light']) .countdown-plum {
+    --countdown-accent: #b79ad1;
+  }
+  :root:not([data-theme='light']) .countdown-graphite {
+    --countdown-accent: #a3b3b8;
+  }
+}
+
+:root[data-theme='dark'] .countdown-ocean {
+  --countdown-accent: #74c7bb;
+}
+:root[data-theme='dark'] .countdown-sunrise {
+  --countdown-accent: #e3a166;
+}
+:root[data-theme='dark'] .countdown-forest {
+  --countdown-accent: #93c79a;
+}
+:root[data-theme='dark'] .countdown-plum {
+  --countdown-accent: #b79ad1;
+}
+:root[data-theme='dark'] .countdown-graphite {
+  --countdown-accent: #a3b3b8;
 }
 .countdown-card-top {
   display: flex;
@@ -1555,7 +1590,7 @@ h1 {
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--surface);
-  box-shadow: 0 8px 24px rgb(20 38 40 / 16%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
 }
 .materials-menu button {
   min-height: 34px;
@@ -1715,6 +1750,20 @@ h1 {
   transition: border-color 120ms ease;
 }
 .dialog input:not([type='checkbox']):hover {
+  border-color: var(--ink-tertiary);
+}
+.dialog select {
+  min-height: 40px;
+  width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background-color: var(--surface);
+  font: inherit;
+  font-size: 14px;
+}
+.dialog select:hover {
   border-color: var(--ink-tertiary);
 }
 .date-time-picker {
@@ -3033,4 +3082,37 @@ h1 {
     grid-template-columns: 120px minmax(0, 1fr);
     gap: 12px;
   }
+}
+
+/* 下拉框统一外观：去掉系统样式，配自绘箭头 */
+.dialog select,
+.settings-theme-row select,
+.archive-filter select,
+.quadrant-filters select,
+.calendar-view-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23666666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 14px 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .dialog select,
+  :root:not([data-theme='light']) .settings-theme-row select,
+  :root:not([data-theme='light']) .archive-filter select,
+  :root:not([data-theme='light']) .quadrant-filters select,
+  :root:not([data-theme='light']) .calendar-view-select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a1a1a6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+}
+
+:root[data-theme='dark'] .dialog select,
+:root[data-theme='dark'] .settings-theme-row select,
+:root[data-theme='dark'] .archive-filter select,
+:root[data-theme='dark'] .quadrant-filters select,
+:root[data-theme='dark'] .calendar-view-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a1a1a6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
