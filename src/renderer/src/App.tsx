@@ -23,6 +23,7 @@ import FocusPage from './FocusPage'
 import HabitsPage from './HabitsPage'
 import WorkspaceScrollbar from './WorkspaceScrollbar'
 import DateTimePicker from './DateTimePicker'
+import { Icon } from './components/Icon'
 
 type View =
   | 'list'
@@ -1705,7 +1706,7 @@ function App(): React.JSX.Element {
             aria-label="创建分组"
             onClick={() => setDialog({ kind: 'group' })}
           >
-            ＋
+            <Icon name="plus" />
           </button>
         </div>
         <nav className="group-nav" aria-label="任务分组">
@@ -1738,7 +1739,7 @@ function App(): React.JSX.Element {
                 aria-label={`拖动分组：${group.name}`}
                 onDragStart={(event) => startReorderDrag(event, 'group', group.id)}
               >
-                ⋮⋮
+                <Icon name="grip" />
               </button>
               <span className="order-keyboard-actions">
                 <button
@@ -1747,7 +1748,7 @@ function App(): React.JSX.Element {
                   disabled={index === 0}
                   onClick={() => void saveGroupsOrder(moveBy(groups, index, -1))}
                 >
-                  ↑
+                  <Icon name="up" />
                 </button>
                 <button
                   className="order-button"
@@ -1755,7 +1756,7 @@ function App(): React.JSX.Element {
                   disabled={index === groups.length - 1}
                   onClick={() => void saveGroupsOrder(moveBy(groups, index, 1))}
                 >
-                  ↓
+                  <Icon name="down" />
                 </button>
               </span>
               <button
@@ -1767,7 +1768,7 @@ function App(): React.JSX.Element {
                   setGroupMenuId((current) => (current === group.id ? null : group.id))
                 }
               >
-                ···
+                <Icon name="more" />
               </button>
               {groupMenuId === group.id && (
                 <div
@@ -1814,7 +1815,10 @@ function App(): React.JSX.Element {
               setError('')
             }}
           >
-            <span className="nav-glyph">▦</span>四象限
+            <span className="nav-glyph">
+              <Icon name="quadrant" />
+            </span>
+            四象限
           </button>
           <button
             className={`nav-row ${view === 'calendar' ? 'selected' : ''}`}
@@ -1824,7 +1828,10 @@ function App(): React.JSX.Element {
               setError('')
             }}
           >
-            <span className="nav-glyph">▦</span>日历
+            <span className="nav-glyph">
+              <Icon name="calendar" />
+            </span>
+            日历
           </button>
           <button
             className={`nav-row ${view === 'countdowns' ? 'selected' : ''}`}
@@ -1835,7 +1842,10 @@ function App(): React.JSX.Element {
               void loadCountdowns()
             }}
           >
-            <span className="nav-glyph">◷</span>倒数日
+            <span className="nav-glyph">
+              <Icon name="countdown" />
+            </span>
+            倒数日
           </button>
           <button
             className={`nav-row ${view === 'focus' ? 'selected' : ''}`}
@@ -1845,7 +1855,10 @@ function App(): React.JSX.Element {
               setError('')
             }}
           >
-            <span className="nav-glyph">◉</span>专注
+            <span className="nav-glyph">
+              <Icon name="focus" />
+            </span>
+            专注
           </button>
           <button
             className={`nav-row ${view === 'habits' ? 'selected' : ''}`}
@@ -1855,7 +1868,10 @@ function App(): React.JSX.Element {
               setError('')
             }}
           >
-            <span className="nav-glyph">✓</span>习惯
+            <span className="nav-glyph">
+              <Icon name="habit" />
+            </span>
+            习惯
           </button>
           <button
             className={`nav-row ${view === 'archive' ? 'selected' : ''}`}
@@ -1864,7 +1880,10 @@ function App(): React.JSX.Element {
               setError('')
             }}
           >
-            <span className="nav-glyph">▤</span>归档
+            <span className="nav-glyph">
+              <Icon name="archive" />
+            </span>
+            归档
           </button>
           <button
             className={`nav-row ${view === 'notifications' ? 'selected' : ''}`}
@@ -1873,7 +1892,10 @@ function App(): React.JSX.Element {
               setError('')
             }}
           >
-            <span className="nav-glyph">◉</span>通知
+            <span className="nav-glyph">
+              <Icon name="notification" />
+            </span>
+            通知
           </button>
           <button
             className={`nav-row ${view === 'tags' ? 'selected' : ''}`}
@@ -1883,7 +1905,10 @@ function App(): React.JSX.Element {
               setError('')
             }}
           >
-            <span className="nav-glyph">◇</span>标签
+            <span className="nav-glyph">
+              <Icon name="tag" />
+            </span>
+            标签
           </button>
           <button
             className={`nav-row ${view === 'settings' ? 'selected' : ''}`}
@@ -1892,7 +1917,10 @@ function App(): React.JSX.Element {
               setError('')
             }}
           >
-            <span className="nav-glyph">⚙</span>设置
+            <span className="nav-glyph">
+              <Icon name="settings" />
+            </span>
+            设置
           </button>
         </div>
         <div className="sidebar-foot">仅保存在这台 Mac 上</div>
@@ -1933,9 +1961,9 @@ function App(): React.JSX.Element {
         {!loading && view === 'countdowns' && (
           <section className="global-page countdowns-page">
             <header className="page-header">
-              <div>
-                <div className="eyebrow">重要日期</div>
+              <div className="page-heading">
                 <h1>倒数日</h1>
+                <p className="page-subtitle">重要日期</p>
               </div>
               <button className="primary-button" onClick={() => setDialog({ kind: 'countdown' })}>
                 新建倒数日
@@ -1984,7 +2012,7 @@ function App(): React.JSX.Element {
                               event.dataTransfer.setData('text/plain', countdown.id)
                             }}
                           >
-                            ⠿
+                            <Icon name="grip" />
                           </button>
                           <button
                             className="order-button"
@@ -1999,7 +2027,7 @@ function App(): React.JSX.Element {
                             disabled={index === 0}
                             onClick={() => void saveCountdownOrder(moveBy(countdowns, index, -1))}
                           >
-                            ↑
+                            <Icon name="up" />
                           </button>
                           <button
                             className="order-button"
@@ -2007,7 +2035,7 @@ function App(): React.JSX.Element {
                             disabled={index === countdowns.length - 1}
                             onClick={() => void saveCountdownOrder(moveBy(countdowns, index, 1))}
                           >
-                            ↓
+                            <Icon name="down" />
                           </button>
                           <button
                             className="order-button countdown-delete"
@@ -2048,9 +2076,9 @@ function App(): React.JSX.Element {
         {!loading && view === 'quadrants' && (
           <section className="global-page quadrants-page">
             <header className="page-header quadrants-header">
-              <div>
-                <div className="eyebrow">待处理任务</div>
+              <div className="page-heading">
                 <h1>四象限</h1>
+                <p className="page-subtitle">待处理任务</p>
               </div>
               <div className="quadrant-filters" aria-label="四象限筛选">
                 <label>
@@ -2222,9 +2250,9 @@ function App(): React.JSX.Element {
         {!loading && view === 'calendar' && (
           <section className="global-page calendar-page">
             <header className="page-header calendar-header">
-              <div>
-                <div className="eyebrow">全部分组</div>
+              <div className="page-heading">
                 <h1>{calendarTitle}</h1>
+                <p className="page-subtitle">全部分组</p>
               </div>
               <div className="calendar-toolbar">
                 <select
@@ -2471,9 +2499,9 @@ function App(): React.JSX.Element {
         {!loading && view === 'list' && selectedGroup && !selectedAttachmentTask && (
           <>
             <header className="page-header">
-              <div>
-                <div className="eyebrow">分组工作台</div>
+              <div className="page-heading">
                 <h1>{selectedGroup.name}</h1>
+                <p className="page-subtitle">分组工作台</p>
               </div>
               <div className="header-actions">
                 <button
@@ -2631,7 +2659,7 @@ function App(): React.JSX.Element {
                             aria-label={`拖动事项：${item.title}`}
                             onDragStart={(event) => startReorderDrag(event, 'item', item.id)}
                           >
-                            ⋮⋮
+                            <Icon name="grip" />
                           </button>
                           <button
                             className="order-button"
@@ -2643,7 +2671,7 @@ function App(): React.JSX.Element {
                             }
                             onClick={() => void saveItemsOrder(moveBy(orderedItems, index, -1))}
                           >
-                            ↑
+                            <Icon name="up" />
                           </button>
                           <button
                             className="order-button"
@@ -2655,7 +2683,7 @@ function App(): React.JSX.Element {
                             }
                             onClick={() => void saveItemsOrder(moveBy(orderedItems, index, 1))}
                           >
-                            ↓
+                            <Icon name="down" />
                           </button>
                           <button
                             className="icon-button"
@@ -2767,7 +2795,7 @@ function App(): React.JSX.Element {
                               startReorderDrag(event, 'attachment-task', task.id)
                             }
                           >
-                            ⋮⋮
+                            <Icon name="grip" />
                           </button>
                           <button
                             className="order-button"
@@ -2783,7 +2811,7 @@ function App(): React.JSX.Element {
                               )
                             }
                           >
-                            ↑
+                            <Icon name="up" />
                           </button>
                           <button
                             className="order-button"
@@ -2799,7 +2827,7 @@ function App(): React.JSX.Element {
                               )
                             }
                           >
-                            ↓
+                            <Icon name="down" />
                           </button>
                           {task.completedAt && unfinishedSubtaskCounts[task.id] !== undefined && (
                             <button
@@ -2829,9 +2857,10 @@ function App(): React.JSX.Element {
         {!loading && view === 'list' && selectedAttachmentTask && (
           <section className="attachment-detail">
             <header className="page-header">
-              <div>
+              <div className="page-heading">
                 <button className="back-link" onClick={() => setSelectedAttachmentTaskId(null)}>
-                  ‹ 返回 {selectedGroup?.name ?? '分组工作台'}
+                  <Icon name="left" />
+                  返回 {selectedGroup?.name ?? '分组工作台'}
                 </button>
                 <h1>{selectedAttachmentTask.title}</h1>
                 <div className="item-meta detail-deadline">
@@ -3158,9 +3187,9 @@ function App(): React.JSX.Element {
         {!loading && view === 'archive' && (
           <section className="global-page">
             <header className="page-header archive-header">
-              <div>
-                <div className="eyebrow">已完成</div>
+              <div className="page-heading">
                 <h1>归档</h1>
+                <p className="page-subtitle">已完成</p>
               </div>
               <label className="archive-filter">
                 按分组筛选
@@ -3256,9 +3285,9 @@ function App(): React.JSX.Element {
         {!loading && view === 'notifications' && (
           <section className="global-page">
             <header className="page-header">
-              <div>
-                <div className="eyebrow">提醒记录</div>
+              <div className="page-heading">
                 <h1>通知</h1>
+                <p className="page-subtitle">提醒记录</p>
               </div>
             </header>
             {notifications.length === 0 ? (
@@ -3290,9 +3319,9 @@ function App(): React.JSX.Element {
         {!loading && view === 'tags' && (
           <section className="global-page tag-library-page">
             <header className="page-header">
-              <div>
-                <div className="eyebrow">全局分类</div>
+              <div className="page-heading">
                 <h1>标签</h1>
+                <p className="page-subtitle">全局分类</p>
               </div>
             </header>
             <p className="tag-library-description">
@@ -3430,9 +3459,9 @@ function App(): React.JSX.Element {
         {!loading && view === 'settings' && (
           <section className="global-page">
             <header className="page-header">
-              <div>
-                <div className="eyebrow">应用偏好</div>
+              <div className="page-heading">
                 <h1>设置</h1>
+                <p className="page-subtitle">应用偏好</p>
               </div>
             </header>
             <div className="settings-row">

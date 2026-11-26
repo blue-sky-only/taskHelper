@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Habit, HabitCheckIn, HabitColor, HabitIcon, HabitInput, HabitStats, HabitTimeSlot, TaskHelperApi } from '../../shared/api'
+import { Icon } from './components/Icon'
 
 type Props = { api: TaskHelperApi }
 const weekdays = ['日', '一', '二', '三', '四', '五', '六']
@@ -213,9 +214,9 @@ export default function HabitsPage({ api }: Props): React.JSX.Element {
   return (
     <section className="global-page habits-page">
       <header className="page-header habits-header">
-        <div>
-          <div className="eyebrow">习惯养成</div>
+        <div className="page-heading">
           <h1>习惯</h1>
+          <p className="page-subtitle">习惯养成</p>
         </div>
         <div className="habits-header-actions">
           <button className="secondary-button" onClick={() => { setIncludeArchived((value) => !value); setShowArchived((value) => !value) }}>
@@ -312,11 +313,11 @@ export default function HabitsPage({ api }: Props): React.JSX.Element {
                     })}
                   </div>
                   <div className="habit-card-actions">
-                    <button className="order-button" aria-label={`上移习惯：${habit.name}`} disabled={index === 0 || Boolean(habit.archivedAt)} onClick={() => void reorderHabit(habit, -1)}>↑</button>
-                    <button className="order-button" aria-label={`下移习惯：${habit.name}`} disabled={index === group.habits.length - 1 || Boolean(habit.archivedAt)} onClick={() => void reorderHabit(habit, 1)}>↓</button>
+                    <button className="order-button" aria-label={`上移习惯：${habit.name}`} disabled={index === 0 || Boolean(habit.archivedAt)} onClick={() => void reorderHabit(habit, -1)}><Icon name="up" /></button>
+                    <button className="order-button" aria-label={`下移习惯：${habit.name}`} disabled={index === group.habits.length - 1 || Boolean(habit.archivedAt)} onClick={() => void reorderHabit(habit, 1)}><Icon name="down" /></button>
                     {habit.archivedAt
                       ? <button className="secondary-button" onClick={() => void archiveHabit(habit)}>恢复</button>
-                      : <><button className="order-button" aria-label={`编辑习惯：${habit.name}`} onClick={() => openEdit(habit)}>编辑</button><button className="order-button" aria-label={`归档习惯：${habit.name}`} onClick={() => { setEditingHabit(habit); setDialog('delete') }}>归档</button></>}
+                      : <><button className="order-button order-button-text" aria-label={`编辑习惯：${habit.name}`} onClick={() => openEdit(habit)}>编辑</button><button className="order-button order-button-text" aria-label={`归档习惯：${habit.name}`} onClick={() => { setEditingHabit(habit); setDialog('delete') }}>归档</button></>}
                   </div>
                 </article>
               ))}

@@ -133,9 +133,9 @@ export default function FocusPage({ api }: Props): React.JSX.Element {
   return (
     <section className="global-page focus-page">
       <header className="page-header">
-        <div>
-          <div className="eyebrow">专注与回顾</div>
+        <div className="page-heading">
           <h1>专注</h1>
+          <p className="page-subtitle">专注与回顾</p>
         </div>
         <form className="focus-duration-settings" onSubmit={(event) => void saveDurations(event)}>
           <label>专注<input aria-label="专注分钟数" type="number" min="1" max="180" value={focusMinutes} onChange={(event) => setFocusMinutes(event.target.value)} />分钟</label>
@@ -179,8 +179,10 @@ export default function FocusPage({ api }: Props): React.JSX.Element {
 
         <section className="focus-panel focus-timer-panel" aria-labelledby="focus-timer-title">
           <div className="focus-timer-heading">
-            <div className="eyebrow">{active?.phase === 'break' ? '短暂休息' : '当前计时'}</div>
             <h2 id="focus-timer-title">{active?.phase === 'break' ? '休息一下' : active ? '专注中' : '准备开始'}</h2>
+            <p className="page-subtitle">
+              {active?.phase === 'break' ? '短暂休息' : '当前计时'}
+            </p>
             {active?.target && <p>{active.target.title}{active.target.parentTaskTitle ? ` · ${active.target.parentTaskTitle}` : ''}</p>}
             {!active && selectedTarget && <p>本次任务：{selectedTarget.title}</p>}
           </div>
