@@ -144,7 +144,7 @@ input:focus-visible {
   flex-direction: column;
   height: 100vh;
   min-height: 560px;
-  padding: 24px 14px 14px;
+  padding: 26px 16px 16px;
   background: var(--surface);
   border-right: 1px solid var(--line);
 }
@@ -152,44 +152,52 @@ input:focus-visible {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 10px 28px;
+  padding: 0 8px 26px;
   font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 .brand-mark,
 .welcome-mark {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-  color: var(--surface);
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: var(--accent-contrast);
   background: var(--accent);
-  font-size: 15px;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
 }
 .side-section-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 4px 4px 8px 10px;
+  margin: 2px 4px 8px 8px;
   color: var(--ink-secondary);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 600;
 }
 .icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
   border: 0;
-  border-radius: 6px;
-  padding: 5px 7px;
+  border-radius: 13px;
   background: transparent;
   color: var(--ink-secondary);
   cursor: pointer;
   font-size: 12px;
+  white-space: nowrap;
 }
 .icon-button:hover {
-  background: var(--canvas);
+  background: var(--surface-muted);
   color: var(--ink);
 }
 .group-nav {
@@ -211,12 +219,16 @@ input:focus-visible {
 }
 .order-button,
 .order-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
   min-width: 24px;
-  min-height: 26px;
-  padding: 0 4px;
+  height: 26px;
+  padding: 0;
   border: 0;
-  border-radius: 4px;
-  color: var(--ink-secondary);
+  border-radius: 6px;
+  color: var(--ink-tertiary);
   background: transparent;
   cursor: pointer;
 }
@@ -229,15 +241,13 @@ input:focus-visible {
   place-items: center;
   flex: 0 0 26px;
   width: 26px;
-  min-height: 30px;
+  min-height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
-  color: var(--ink-secondary);
+  border-radius: 6px;
+  color: var(--ink-tertiary);
   background: transparent;
   cursor: pointer;
-  font-weight: 700;
-  letter-spacing: 1px;
 }
 .group-menu-trigger:hover,
 .group-menu-trigger[aria-expanded='true'] {
@@ -291,29 +301,31 @@ input:focus-visible {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 36px;
+  min-height: 38px;
   width: 100%;
   padding: 0 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   text-align: left;
   color: var(--ink-secondary);
   cursor: pointer;
-  font-size: 13px;
+  font-size: 14px;
 }
 .nav-row:hover {
   color: var(--ink);
-  background: var(--canvas);
+  background: var(--surface-muted);
 }
 .nav-row.selected {
   color: var(--accent);
   background: var(--accent-soft);
-  font-weight: 650;
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 .group-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
   border-radius: 50%;
   background: var(--accent);
 }
@@ -325,29 +337,29 @@ input:focus-visible {
 }
 .global-nav {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   margin-top: auto;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  border-top: 1px solid var(--line-soft);
 }
 .nav-glyph {
   display: grid;
   place-items: center;
-  width: 16px;
+  width: 18px;
+  flex: 0 0 18px;
   color: currentColor;
-  font-size: 15px;
 }
 .sidebar-foot {
-  padding: 17px 10px 2px;
-  color: var(--ink-secondary);
-  font-size: 11px;
+  padding: 18px 10px 2px;
+  color: var(--ink-tertiary);
+  font-size: 12px;
 }
 .workspace {
   position: relative;
-  width: min(100%, 1060px);
+  width: min(100%, 1240px);
   min-width: 0;
   margin: 0 auto;
-  padding: 50px clamp(24px, 4vw, 64px) 72px;
+  padding: 48px clamp(24px, 3vw, 44px) 72px;
   overflow-x: auto;
   scrollbar-color: var(--ink-secondary) var(--canvas);
   scrollbar-width: thin;
@@ -404,24 +416,30 @@ input:focus-visible {
   outline-offset: -3px;
 }
 .workspace-workbench {
+  width: 100%;
   margin-left: 0;
   margin-right: 0;
 }
 .page-header {
   display: flex;
-  align-items: end;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 24px;
-  padding-bottom: 28px;
-  border-bottom: 1px solid var(--line);
+  gap: 32px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.page-heading {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.page-subtitle {
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
 }
 .workspace:has(.workbench-grid) .page-header {
   min-width: 900px;
-}
-.eyebrow {
-  margin-bottom: 9px;
-  color: var(--ink-secondary);
-  font-size: 12px;
 }
 h1 {
   margin: 0;
@@ -438,13 +456,24 @@ h1 {
 }
 .primary-button,
 .quiet-button,
+.secondary-button,
 .text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   min-height: 36px;
-  padding: 0 13px;
-  border-radius: 7px;
+  padding: 0 16px;
+  border-radius: 100px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 }
 .primary-button {
   border: 1px solid var(--accent);
@@ -452,23 +481,30 @@ h1 {
   background: var(--accent);
 }
 .primary-button:hover {
-  filter: brightness(0.92);
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
 }
-.quiet-button {
-  border: 1px solid transparent;
+.quiet-button,
+.secondary-button {
+  border: 1px solid var(--line);
   color: var(--ink-secondary);
   background: transparent;
 }
-.quiet-button:hover {
-  border-color: var(--line);
+.quiet-button:hover,
+.secondary-button:hover {
+  border-color: var(--ink-tertiary);
   color: var(--ink);
-  background: var(--surface);
+  background: var(--surface-muted);
 }
 .text-button {
+  min-height: 30px;
   padding: 0;
   border: 0;
   color: var(--accent);
   background: transparent;
+}
+.text-button:hover {
+  color: var(--accent-hover);
 }
 .danger-text {
   color: var(--danger) !important;
@@ -1005,12 +1041,13 @@ h1 {
   padding: 22px;
   text-align: center;
 }
-.focus-timer-heading .eyebrow {
-  margin-bottom: 7px;
-}
 .focus-timer-heading p {
   margin: 6px 0 0;
   color: var(--ink-secondary);
+  font-size: 12px;
+}
+.focus-timer-heading .page-subtitle {
+  margin-top: 4px;
   font-size: 12px;
 }
 .focus-clock {
@@ -1263,13 +1300,20 @@ h1 {
   align-items: center;
 }
 .back-link {
-  margin: 0 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  justify-self: start;
+  margin: 0 0 10px;
   padding: 0;
   border: 0;
-  color: var(--accent);
+  color: var(--ink-secondary);
   background: transparent;
   cursor: pointer;
   font-size: 12px;
+}
+.back-link:hover {
+  color: var(--accent);
 }
 .detail-deadline {
   margin-top: 8px;
@@ -1390,8 +1434,28 @@ h1 {
   margin-left: auto;
 }
 .attachment-file-actions .quiet-button {
-  padding: 6px 4px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-color: transparent;
   font-size: 12px;
+}
+.attachment-file-actions .quiet-button:hover {
+  border-color: var(--line);
+}
+.subtask-row .quiet-button,
+.attachment-file-row .quiet-button,
+.task-link-row .quiet-button,
+.tag-library-row .quiet-button {
+  min-height: 28px;
+  padding: 0 10px;
+  border-color: transparent;
+  font-size: 12px;
+}
+.subtask-row .quiet-button:hover,
+.attachment-file-row .quiet-button:hover,
+.task-link-row .quiet-button:hover,
+.tag-library-row .quiet-button:hover {
+  border-color: var(--line);
 }
 .materials-add-menu {
   position: relative;
@@ -2086,8 +2150,13 @@ h1 {
 .habit-card-actions .secondary-button,
 .habit-card-actions .order-button {
   min-width: 0;
-  padding: 4px 6px;
+  min-height: 26px;
+  padding: 0 8px;
+  border-color: transparent;
   font-size: 11px;
+}
+.habit-card-actions .secondary-button:hover {
+  border-color: var(--line);
 }
 .habit-detail {
   position: sticky;
