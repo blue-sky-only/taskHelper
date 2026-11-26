@@ -16,6 +16,8 @@
   /* 发丝线：承担层级分隔，阴影只留给浮层 */
   --line: rgb(10 10 10 / 9%);
   --line-soft: rgb(10 10 10 / 5%);
+  /* 控件边界：需要 3:1 以上对比度，勾选框等使用 */
+  --line-strong: #8b8b91;
 
   /* 主色：深苔绿 */
   --accent: #3f6b52;
@@ -26,6 +28,9 @@
   /* 语义色 */
   --warning: #9a5a14;
   --danger: #a83f3b;
+
+  /* 标签前景的混合基底：浅色下压暗以保证对比度 */
+  --tag-ink-base: #000;
 
   /* 字体：拉丁与数字用 Outfit，中文按字体栈自动接力系统黑体 */
   --font-display: Outfit, 'PingFang SC', 'PingFang HK', 'Microsoft YaHei', sans-serif;
@@ -57,12 +62,15 @@
     --ink-tertiary: #6d6d73;
     --line: rgb(255 255 255 / 9%);
     --line-soft: rgb(255 255 255 / 5%);
+    --line-strong: #6d6d73;
     --accent: #7fb894;
     --accent-hover: #93c4a5;
     --accent-soft: #22302a;
     --accent-contrast: #10231a;
     --warning: #e0a04f;
     --danger: #e0796f;
+
+    --tag-ink-base: #fff;
   }
 }
 
@@ -80,12 +88,15 @@
   --ink-tertiary: #6d6d73;
   --line: rgb(255 255 255 / 9%);
   --line-soft: rgb(255 255 255 / 5%);
+  --line-strong: #6d6d73;
   --accent: #7fb894;
   --accent-hover: #93c4a5;
   --accent-soft: #22302a;
   --accent-contrast: #10231a;
   --warning: #e0a04f;
   --danger: #e0796f;
+
+  --tag-ink-base: #fff;
 }
 
 *,
@@ -222,15 +233,16 @@ input:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
+  gap: 3px;
   min-width: 24px;
   height: 26px;
-  padding: 0;
+  padding: 0 3px;
   border: 0;
   border-radius: 6px;
-  color: var(--ink-tertiary);
+  color: var(--ink-secondary);
   background: transparent;
   cursor: pointer;
+  white-space: nowrap;
 }
 .order-drag-handle {
   cursor: grab;
@@ -245,7 +257,7 @@ input:focus-visible {
   padding: 0;
   border: 0;
   border-radius: 6px;
-  color: var(--ink-tertiary);
+  color: var(--ink-secondary);
   background: transparent;
   cursor: pointer;
 }
@@ -351,7 +363,7 @@ input:focus-visible {
 }
 .sidebar-foot {
   padding: 18px 10px 2px;
-  color: var(--ink-tertiary);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .workspace {
@@ -522,7 +534,7 @@ h1 {
   letter-spacing: -0.01em;
 }
 .list-heading span {
-  color: var(--ink-tertiary);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .workbench-grid {
@@ -585,7 +597,7 @@ h1 {
   padding: 1px 9px;
   border: 1px solid color-mix(in srgb, var(--tag-color) 32%, transparent);
   border-radius: 999px;
-  color: var(--tag-color);
+  color: color-mix(in srgb, var(--tag-color) 78%, var(--tag-ink-base));
   background: color-mix(in srgb, var(--tag-color) 10%, var(--surface));
   font-size: var(--text-micro);
   font-weight: 600;
@@ -738,7 +750,7 @@ h1 {
   color: var(--accent);
 }
 .completed-title {
-  color: var(--ink-tertiary);
+  color: var(--ink-secondary);
   text-decoration: line-through;
 }
 .check-button {
@@ -747,7 +759,7 @@ h1 {
   width: 18px;
   height: 18px;
   padding: 0;
-  border: 1.5px solid var(--ink-tertiary);
+  border: 1.5px solid var(--line-strong);
   border-radius: 50%;
   color: var(--accent-contrast);
   background: transparent;
@@ -794,7 +806,7 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 .item-date span {
-  color: var(--ink-tertiary);
+  color: var(--ink-secondary);
   font-size: 11px;
 }
 .item-actions {
@@ -803,11 +815,11 @@ h1 {
   opacity: 0.75;
 }
 .is-complete .item-title {
-  color: var(--ink-tertiary);
+  color: var(--ink-secondary);
   text-decoration: line-through;
 }
 .is-complete .item-date {
-  color: var(--ink-tertiary);
+  color: var(--ink-secondary);
 }
 .is-overdue .item-date,
 .is-overdue .item-date span,
@@ -817,7 +829,7 @@ h1 {
 .is-complete .item-meta,
 .is-complete .item-date,
 .is-complete .item-date span {
-  color: var(--ink-tertiary);
+  color: var(--ink-secondary);
 }
 .empty-list {
   display: grid;
@@ -871,19 +883,19 @@ h1 {
 }
 .countdown-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+  gap: 20px;
   margin-top: 24px;
 }
 .countdown-card {
   display: flex;
-  min-height: 220px;
+  min-height: 208px;
   flex-direction: column;
-  padding: 20px 22px 17px;
+  padding: 18px 20px 16px;
   border: 1px solid var(--line);
   border-top: 3px solid var(--countdown-accent, var(--accent));
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--countdown-accent, var(--accent)) 6%, var(--surface));
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--countdown-accent, var(--accent)) 5%, var(--surface));
 }
 .countdown-ocean {
   --countdown-accent: #368a82;
@@ -904,12 +916,17 @@ h1 {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+}
+.countdown-card-top > div:first-child {
+  flex: 1;
+  min-width: 0;
 }
 .countdown-card h2 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 650;
+  font-size: var(--text-display-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .countdown-card-top p,
 .countdown-date-line,
@@ -942,9 +959,9 @@ h1 {
   color: var(--countdown-accent, var(--accent));
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(38px, 5vw, 54px);
-  font-weight: 580;
-  letter-spacing: -0.045em;
+  font-size: clamp(40px, 5vw, 56px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 .countdown-number span {
@@ -1010,9 +1027,9 @@ h1 {
 }
 .focus-panel {
   min-width: 0;
-  padding: 19px;
+  padding: 20px;
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: 16px;
   background: var(--surface);
 }
 .focus-target-panel {
@@ -1176,25 +1193,26 @@ h1 {
 }
 .focus-stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(122px, 1fr));
+  gap: 10px;
 }
 .focus-stat-grid article {
   display: grid;
-  gap: 5px;
-  padding: 12px;
-  border-radius: 8px;
-  background: var(--canvas);
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-muted);
 }
 .focus-stat-grid article > span {
   color: var(--ink-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .focus-stat-grid strong {
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
-  font-size: 20px;
-  font-weight: 620;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 .focus-stat-grid small {
   color: var(--ink-secondary);
@@ -1253,9 +1271,9 @@ h1 {
 .tag-library-create {
   max-width: 760px;
   margin: 18px 0 30px;
-  padding: 16px;
+  padding: 16px 18px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 16px;
   background: var(--surface);
 }
 .tag-library-create input,
@@ -1328,18 +1346,20 @@ h1 {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 22px 0;
-  border-bottom: 1px solid var(--line);
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line-soft);
 }
 .settings-row h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-display-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .settings-row p,
 .settings-note {
-  margin: 7px 0 0;
+  margin: 6px 0 0;
   color: var(--ink-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .settings-row input {
   width: 16px;
@@ -1398,7 +1418,7 @@ h1 {
 }
 .file-drop-hint {
   margin: 8px 0 6px;
-  color: var(--ink-tertiary);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .temporary-drop-zone.is-drop-active {
@@ -1976,12 +1996,12 @@ h1 {
 .habit-week,
 .habit-detail {
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 16px;
   background: var(--surface);
 }
 .habit-week {
-  padding: 10px 12px;
-  margin: 12px 0;
+  padding: 12px 14px;
+  margin: 14px 0;
 }
 .habit-week-heading {
   display: flex;
@@ -2106,9 +2126,9 @@ h1 {
 }
 .habits-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.65fr);
   align-items: start;
-  gap: 14px;
+  gap: 16px;
 }
 .habit-list {
   min-width: 0;
@@ -2130,12 +2150,12 @@ h1 {
 }
 .habit-card {
   display: grid;
-  grid-template-columns: minmax(135px, 1fr) auto auto;
+  grid-template-columns: minmax(120px, 1fr) auto auto;
   align-items: center;
   gap: 8px;
-  padding: 8px;
+  padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 16px;
   background: var(--surface);
 }
 .habit-card + .habit-card {
@@ -2183,7 +2203,9 @@ h1 {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
 }
 .habit-card-copy small {
   color: var(--ink-secondary);
@@ -2191,13 +2213,13 @@ h1 {
 }
 .habit-week-checks {
   display: flex;
-  gap: 4px;
+  gap: 3px;
 }
 .habit-check-dot {
   display: grid;
   place-items: center;
-  width: 21px;
-  height: 21px;
+  width: 19px;
+  height: 19px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 50%;
@@ -2224,9 +2246,16 @@ h1 {
 .habit-card-actions .order-button {
   min-width: 0;
   min-height: 26px;
-  padding: 0 8px;
   border-color: transparent;
   font-size: 11px;
+}
+.habit-card-actions .order-button-text {
+  padding: 0 8px;
+  color: var(--ink-secondary);
+}
+.habit-card-actions .order-button-text:hover {
+  color: var(--ink);
+  background: var(--surface-muted);
 }
 .habit-card-actions .secondary-button:hover {
   border-color: var(--line);
@@ -2234,7 +2263,7 @@ h1 {
 .habit-detail {
   position: sticky;
   top: 15px;
-  padding: 13px;
+  padding: 16px;
 }
 .habit-detail-heading {
   display: flex;
@@ -2252,20 +2281,20 @@ h1 {
 }
 .habit-stat-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
   margin-top: 14px;
 }
 .habit-stat-grid article {
   display: grid;
-  gap: 5px;
-  padding: 9px;
-  border-radius: 7px;
-  background: var(--canvas);
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-muted);
 }
 .habit-stat-grid span {
   color: var(--ink-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .habit-stat-grid strong {
   font-family: var(--font-display);
@@ -2563,6 +2592,7 @@ h1 {
   overflow: hidden;
   border-top: 1px solid var(--line);
   border-left: 1px solid var(--line);
+  border-radius: 12px;
   background: var(--surface);
 }
 .calendar-day {
@@ -2606,10 +2636,10 @@ h1 {
   display: flex;
   min-width: 0;
   gap: 4px;
-  padding: 3px 5px;
+  padding: 3px 6px;
   overflow: hidden;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--ink);
   background: var(--accent-soft);
   text-align: left;
@@ -2646,7 +2676,7 @@ h1 {
   background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface));
 }
 .calendar-entry.is-complete {
-  color: var(--ink-tertiary);
+  color: var(--ink-secondary);
   background: color-mix(in srgb, var(--ink-secondary) 16%, var(--surface));
   text-decoration: line-through;
 }
@@ -2750,9 +2780,9 @@ h1 {
 }
 .calendar-year-month {
   min-width: 0;
-  padding: 12px;
+  padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 16px;
   background: var(--surface);
 }
 .calendar-year-month h2 {
@@ -2796,7 +2826,7 @@ h1 {
 }
 .calendar-year-day.is-complete,
 .calendar-year-day.is-complete small {
-  color: var(--ink-tertiary);
+  color: var(--ink-secondary);
   text-decoration: line-through;
 }
 .calendar-agenda {
@@ -2866,10 +2896,10 @@ h1 {
 }
 .quadrant-panel {
   min-width: 0;
-  min-height: 250px;
-  padding: 18px;
+  min-height: 240px;
+  padding: 20px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--surface);
 }
 .quadrant-panel > header {
@@ -2881,7 +2911,9 @@ h1 {
 }
 .quadrant-panel h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-display-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .quadrant-panel > header > span,
 .quadrant-empty {
@@ -2914,25 +2946,30 @@ h1 {
   display: grid;
   width: 100%;
   gap: 5px;
-  padding: 11px 12px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   color: var(--ink);
-  background: var(--canvas);
+  background: var(--surface-muted);
   text-align: left;
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 .quadrant-card:hover {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
 .quadrant-card-title {
-  font-weight: 650;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
 }
 .quadrant-card-meta,
 .quadrant-card-parent {
   color: var(--ink-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .quadrant-card .task-tag-list {
   margin-top: 2px;
