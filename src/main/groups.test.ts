@@ -155,4 +155,71 @@ describe('分组管理', () => {
       error: { code: 'GROUP_NOT_EMPTY' }
     })
   })
+
+  it('列出分组时给出未完成事项与附件任务数量，已完成与已归档不计入', () => {
+    const created = groups.create({ name: '工作' })
+    const empty = groups.create({ name: '生活' })
+    if (!created.ok || !empty.ok) throw new Error('有效分组名称应创建成功')
+
+    const insertItem = database.prepare(
+      `INSERT INTO temporary_items
+        (id, group_id, title, due_at, reminder_at, completed_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    insertItem.run(
+      'item-open',
+      created.data.id,
+      '未完成事项',
+      '2026-10-28T09:00:00.000Z',
+      null,
+      null,
+      '2026-10-27T09:00:00.000Z',
+      '2026-10-27T09:00:00.000Z'
+    )
+    insertItem.run(
+      'item-done',
+      created.data.id,
+      '已完成事项',
+      '2026-10-28T09:00:00.000Z',
+      null,
+      '2026-10-28T10:00:00.000Z',
+      '2026-10-27T09:00:00.000Z',
+      '2026-10-28T10:00:00.000Z'
+    )
+
+    const taskService = createAttachmentTaskService(database)
+    const task = taskService.create({
+      groupId: created.data.id,
+      title: '包装提案',
+      introduction: '',
+      content: '',
+      dueAt: '2026-11-03T10:00:00.000Z',
+      reminderAt: null,
+      folderPath: '/tmp/taskhelper-groups-count-test'
+    })
+    if (!task.ok) throw new Error('有效附件任务应创建成功')
+    const archived = taskService.create({
+      groupId: created.data.id,
+      title: '已归档任务',
+      introduction: '',
+      content: '',
+      dueAt: '2026-11-04T10:00:00.000Z',
+      reminderAt: null,
+      folderPath: '/tmp/taskhelper-groups-count-archived-test'
+    })
+    if (!archived.ok) throw new Error('有效附件任务应创建成功')
+    database
+      .prepare('UPDATE attachment_tasks SET completed_at = ?, archived_at = ? WHERE id = ?')
+      .run('2026-11-05T10:00:00.000Z', '2026-11-05T10:00:00.000Z', archived.data.id)
+
+    const result = groups.listWithCounts()
+
+    expect(result).toMatchObject({
+      ok: true,
+      data: [
+        { id: created.data.id, name: '工作', pendingCount: 2 },
+        { id: empty.data.id, name: '生活', pendingCount: 0 }
+      ]
+    })
+  })
 })

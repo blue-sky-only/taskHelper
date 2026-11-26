@@ -21,8 +21,15 @@ export interface Group {
   updatedAt: string
 }
 
+/** 带未完成数量的分组，用于侧边栏显示分组内待办规模。 */
+export interface GroupWithCount extends Group {
+  /** 未完成的临时事项与附件任务数量，已完成与已归档不计入。 */
+  pendingCount: number
+}
+
 export interface GroupService {
   list(): Result<Group[]>
+  listWithCounts(): Result<GroupWithCount[]>
   reorder(input: { orderedIds: string[] }): Result<void>
   create(input: { name: string }): Result<Group>
   rename(input: { id: string; name: string }): Result<Group>
@@ -58,6 +65,31 @@ export function createGroupService(database: Database.Database): GroupService {
         .prepare('SELECT id, name, created_at, updated_at FROM groups ORDER BY sort_order, created_at, id')
         .all() as Array<{ id: string; name: string; created_at: string; updated_at: string }>
       return { ok: true, data: rows.map(toGroup) }
+    },
+
+    listWithCounts(): Result<GroupWithCount[]> {
+      const rows = database
+        .prepare(
+          `SELECT g.id, g.name, g.created_at, g.updated_at,
+             (SELECT COUNT(*) FROM temporary_items
+                WHERE group_id = g.id AND completed_at IS NULL) +
+             (SELECT COUNT(*) FROM attachment_tasks
+                WHERE group_id = g.id AND completed_at IS NULL AND archived_at IS NULL)
+               AS pending_count
+           FROM groups g
+           ORDER BY g.sort_order, g.created_at, g.id`
+        )
+        .all() as Array<{
+        id: string
+        name: string
+        created_at: string
+        updated_at: string
+        pending_count: number
+      }>
+      return {
+        ok: true,
+        data: rows.map((row) => ({ ...toGroup(row), pendingCount: row.pending_count }))
+      }
     },
 
     reorder(input): Result<void> {

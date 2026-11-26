@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type {
   AppSettings,
   Attachment,
@@ -9,6 +9,7 @@ import type {
   Countdown,
   CountdownStyle,
   Group,
+  GroupWithCount,
   Quadrant,
   QuadrantEntry,
   ReminderNotification,
@@ -247,7 +248,7 @@ function unfinishedFirst<T extends { completedAt: string | null }>(values: T[]):
 function App(): React.JSX.Element {
   const api = window.taskHelper
   const workspaceRef = useRef<HTMLElement>(null)
-  const [groups, setGroups] = useState<Group[]>([])
+  const [groups, setGroups] = useState<GroupWithCount[]>([])
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null)
   const [items, setItems] = useState<TemporaryItem[]>([])
   const [attachmentTasks, setAttachmentTasks] = useState<AttachmentTask[]>([])
@@ -317,6 +318,16 @@ function App(): React.JSX.Element {
   const lastScrolledItemId = useRef<string | null>(null)
   const lastScrolledSubtaskId = useRef<string | null>(null)
   const lastScrolledArchiveTaskId = useRef<string | null>(null)
+  // 当前分组的未完成数量按已加载的事项与附件任务实时计算，其余分组使用数据库给出的数量。
+  const groupsWithCount = useMemo(() => {
+    if (!selectedGroupId) return groups
+    const pendingCount =
+      items.filter((item) => !item.completedAt).length +
+      attachmentTasks.filter((task) => !task.completedAt && !task.archivedAt).length
+    return groups.map((group) =>
+      group.id === selectedGroupId ? { ...group, pendingCount } : group
+    )
+  }, [attachmentTasks, groups, items, selectedGroupId])
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null
   const selectedAttachmentTask =
     attachmentTasks.find((task) => task.id === selectedAttachmentTaskId) ?? null
@@ -368,7 +379,10 @@ function App(): React.JSX.Element {
 
   const loadGroups = useCallback(async () => {
     setLoading(true)
-    const [groupResult, settingsResult] = await Promise.all([api.groups.list(), api.settings.get()])
+    const [groupResult, settingsResult] = await Promise.all([
+      api.groups.listWithCounts(),
+      api.settings.get()
+    ])
     if (groupResult.ok) {
       setGroups(groupResult.data)
       if (settingsResult.ok) setSettings(settingsResult.data)
@@ -441,6 +455,7 @@ function App(): React.JSX.Element {
   useEffect(() => {
     void Promise.resolve().then(loadGroups)
   }, [loadGroups])
+
 
   useEffect(
     () =>
@@ -715,7 +730,7 @@ function App(): React.JSX.Element {
   const orderedItems = unfinishedFirst(items)
   const orderedAttachmentTasks = unfinishedFirst(attachmentTasks)
 
-  async function saveGroupsOrder(next: Group[]): Promise<void> {
+  async function saveGroupsOrder(next: GroupWithCount[]): Promise<void> {
     const result = await api.groups.reorder({ orderedIds: next.map(({ id }) => id) })
     if (result.ok) setGroups(next)
     else setError(result.error.message)
@@ -1710,7 +1725,7 @@ function App(): React.JSX.Element {
           </button>
         </div>
         <nav className="group-nav" aria-label="任务分组">
-          {groups.map((group, index) => (
+          {groupsWithCount.map((group) => (
             <div
               className="group-nav-item"
               key={group.id}
@@ -1728,48 +1743,29 @@ function App(): React.JSX.Element {
             >
               <button
                 className={`nav-row ${view === 'list' && selectedGroupId === group.id ? 'selected' : ''}`}
+                draggable
+                onDragStart={(event) => startReorderDrag(event, 'group', group.id)}
                 onClick={() => void selectGroup(group.id)}
               >
                 <span className="group-dot" aria-hidden="true" />
-                {group.name}
+                <span className="group-label">{group.name}</span>
               </button>
-              <button
-                className="order-drag-handle"
-                draggable
-                aria-label={`拖动分组：${group.name}`}
-                onDragStart={(event) => startReorderDrag(event, 'group', group.id)}
-              >
-                <Icon name="grip" />
-              </button>
-              <span className="order-keyboard-actions">
+              <span className="group-tail">
+                <span className="group-count" aria-label={`${group.pendingCount} 项未完成`}>
+                  {group.pendingCount}
+                </span>
                 <button
-                  className="order-button"
-                  aria-label={`上移分组：${group.name}`}
-                  disabled={index === 0}
-                  onClick={() => void saveGroupsOrder(moveBy(groups, index, -1))}
+                  className="group-menu-trigger"
+                  aria-label={`更多分组选项：${group.name}`}
+                  aria-haspopup="menu"
+                  aria-expanded={groupMenuId === group.id}
+                  onClick={() =>
+                    setGroupMenuId((current) => (current === group.id ? null : group.id))
+                  }
                 >
-                  <Icon name="up" />
-                </button>
-                <button
-                  className="order-button"
-                  aria-label={`下移分组：${group.name}`}
-                  disabled={index === groups.length - 1}
-                  onClick={() => void saveGroupsOrder(moveBy(groups, index, 1))}
-                >
-                  <Icon name="down" />
+                  <Icon name="moreVertical" />
                 </button>
               </span>
-              <button
-                className="group-menu-trigger"
-                aria-label={`更多分组选项：${group.name}`}
-                aria-haspopup="menu"
-                aria-expanded={groupMenuId === group.id}
-                onClick={() =>
-                  setGroupMenuId((current) => (current === group.id ? null : group.id))
-                }
-              >
-                <Icon name="more" />
-              </button>
               {groupMenuId === group.id && (
                 <div
                   className="group-actions-menu"

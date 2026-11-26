@@ -9,6 +9,12 @@ export interface Group {
   updatedAt: string
 }
 
+/** 带未完成数量的分组，用于侧边栏显示分组内待办规模。 */
+export interface GroupWithCount extends Group {
+  /** 未完成的临时事项与附件任务数量，已完成与已归档不计入。 */
+  pendingCount: number
+}
+
 export interface TemporaryItemInput {
   groupId: string
   title: string
@@ -306,6 +312,7 @@ export interface TaskHelperApi {
   }
   groups: {
     list(): Promise<ApiResult<Group[]>>
+    listWithCounts(): Promise<ApiResult<GroupWithCount[]>>
     reorder(input: { orderedIds: string[] }): Promise<ApiResult<void>>
     create(input: { name: string }): Promise<ApiResult<Group>>
     rename(input: { id: string; name: string }): Promise<ApiResult<Group>>
@@ -493,6 +500,8 @@ export function createTaskHelperApi(
     },
     groups: {
       list: () => invoke('groups:list') as Promise<ApiResult<Group[]>>,
+      listWithCounts: () =>
+        invoke('groups:list-with-counts') as Promise<ApiResult<GroupWithCount[]>>,
       reorder: (input) => invoke('groups:reorder', input) as Promise<ApiResult<void>>,
       create: (input) => invoke('groups:create', input) as Promise<ApiResult<Group>>,
       rename: (input) => invoke('groups:rename', input) as Promise<ApiResult<Group>>,
