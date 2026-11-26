@@ -513,12 +513,13 @@ h1 {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  margin: 28px 0 8px;
+  margin: 26px 0 10px;
 }
 .list-heading h2 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--text-display-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .list-heading span {
   color: var(--ink-tertiary);
@@ -527,13 +528,18 @@ h1 {
 .workbench-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  min-width: 900px;
+  min-width: 700px;
   align-items: start;
-  gap: 34px;
-  margin-top: 28px;
+  gap: 28px;
+  margin-top: 26px;
+}
+.workspace:has(.workbench-grid) .page-header {
+  min-width: 700px;
 }
 .workbench-column {
   min-width: 0;
+  container-type: inline-size;
+  container-name: workbench;
 }
 .item-list {
   margin: 0;
@@ -542,16 +548,21 @@ h1 {
 }
 .item-row {
   display: grid;
-  grid-template-columns: 22px minmax(140px, 1fr) minmax(120px, 190px) auto;
+  grid-template-columns: 22px minmax(0, 1fr) minmax(96px, 132px) auto;
   align-items: center;
   gap: 14px;
-  min-height: 72px;
-  border-bottom: 1px solid var(--line);
+  min-height: 66px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line-soft);
+  transition: background-color 120ms ease;
+}
+.item-row:hover {
+  background: var(--surface-muted);
 }
 .is-overdue {
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--danger) 9%, var(--surface));
-  box-shadow: inset 4px 0 var(--danger);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  box-shadow: inset 3px 0 0 var(--danger);
 }
 .overdue-check-offset {
   margin-left: 10px;
@@ -570,14 +581,15 @@ h1 {
 .task-tag-chip {
   display: inline-flex;
   align-items: center;
-  min-height: 21px;
-  padding: 1px 8px;
-  border: 1px solid color-mix(in srgb, var(--tag-color) 36%, transparent);
+  min-height: 20px;
+  padding: 1px 9px;
+  border: 1px solid color-mix(in srgb, var(--tag-color) 32%, transparent);
   border-radius: 999px;
   color: var(--tag-color);
-  background: color-mix(in srgb, var(--tag-color) 12%, var(--surface));
-  font-size: 10px;
-  font-weight: 650;
+  background: color-mix(in srgb, var(--tag-color) 10%, var(--surface));
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.01em;
   white-space: nowrap;
 }
 .detail-tags {
@@ -667,11 +679,51 @@ h1 {
 }
 .attachment-task-row {
   display: grid;
-  grid-template-columns: 22px minmax(140px, 1fr) minmax(120px, 190px) auto;
+  grid-template-columns: 22px minmax(0, 1fr) minmax(96px, 132px) auto;
   align-items: center;
   gap: 14px;
-  min-height: 72px;
-  border-bottom: 1px solid var(--line);
+  min-height: 66px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line-soft);
+  transition: background-color 120ms ease;
+}
+.attachment-task-row:hover {
+  background: var(--surface-muted);
+}
+/* 列宽不足时把日期移到标题下方，操作按钮贴右对齐 */
+@container workbench (max-width: 460px) {
+  .item-row,
+  .attachment-task-row {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "check copy copy"
+      "check date actions";
+    align-items: start;
+    row-gap: 4px;
+    padding: 12px 0;
+  }
+  .item-row > .check-button,
+  .attachment-task-row > .check-button {
+    grid-area: check;
+    margin-top: 2px;
+  }
+  .item-row > .item-copy,
+  .attachment-task-row > .item-copy {
+    grid-area: copy;
+  }
+  .item-row > .item-date,
+  .attachment-task-row > .item-date {
+    grid-area: date;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .item-row > .item-actions,
+  .attachment-task-row > .item-actions {
+    grid-area: actions;
+    align-self: center;
+    justify-content: flex-end;
+  }
 }
 .attachment-task-link {
   display: block;
@@ -692,15 +744,18 @@ h1 {
 .check-button {
   display: grid;
   place-items: center;
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
   padding: 0;
-  border: 1px solid var(--ink-tertiary);
+  border: 1.5px solid var(--ink-tertiary);
   border-radius: 50%;
-  color: #fff;
+  color: var(--accent-contrast);
   background: transparent;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 11px;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
 }
 .check-button:hover {
   border-color: var(--accent);
@@ -715,21 +770,28 @@ h1 {
 .item-title {
   overflow: hidden;
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--text-body);
+  font-weight: 500;
+  letter-spacing: -0.005em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.item-row:hover .item-title,
+.attachment-task-row:hover .item-title {
+  color: var(--accent);
+}
 .item-meta {
-  margin-top: 5px;
+  margin-top: 3px;
   color: var(--ink-secondary);
-  font-size: 11px;
+  font-size: var(--text-meta);
+  line-height: 1.45;
 }
 .item-date {
   display: grid;
-  gap: 4px;
+  gap: 2px;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
 }
 .item-date span {
   color: var(--ink-tertiary);
@@ -766,7 +828,7 @@ h1 {
 }
 .empty-list p {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
 }
 .empty-rule {
   width: 32px;
@@ -782,20 +844,21 @@ h1 {
   margin: auto;
 }
 .welcome-mark {
-  width: 42px;
-  height: 42px;
-  margin-bottom: 20px;
-  border-radius: 13px;
-  font-size: 22px;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 22px;
+  border-radius: 14px;
+  font-size: 23px;
 }
 .welcome-state h1 {
-  font-size: 25px;
+  font-size: 32px;
+  line-height: 1.25;
 }
 .welcome-state p {
-  margin: 11px 0 23px;
+  margin: 12px 0 24px;
   color: var(--ink-secondary);
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 14px;
+  line-height: 1.65;
 }
 .global-page .page-header {
   margin-bottom: 8px;
@@ -1333,8 +1396,8 @@ h1 {
   background: var(--accent-soft);
 }
 .file-drop-hint {
-  margin: 10px 0 4px;
-  color: var(--ink-secondary);
+  margin: 8px 0 6px;
+  color: var(--ink-tertiary);
   font-size: 12px;
 }
 .temporary-drop-zone.is-drop-active {
