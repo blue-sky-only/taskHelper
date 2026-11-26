@@ -1,25 +1,45 @@
-@import './base.css';
+@import './fonts.css';
 
 :root {
   color-scheme: light dark;
-  --canvas: #f3f6f6;
-  --surface: #fff;
-  --ink: #202b2e;
-  --muted: #607174;
-  --accent: #176c70;
-  --accent-soft: #e1efee;
-  --line: #d8e1e1;
+
+  /* 表面：中性灰，不带色倾向，长时间注视不刺眼 */
+  --canvas: #f6f7f9;
+  --surface: #ffffff;
+  --surface-muted: #f2f3f5;
+
+  /* 文字三级层次 */
+  --ink: #171717;
+  --ink-secondary: #666666;
+  --ink-tertiary: #adadad;
+
+  /* 发丝线：承担层级分隔，阴影只留给浮层 */
+  --line: rgb(10 10 10 / 9%);
+  --line-soft: rgb(10 10 10 / 5%);
+
+  /* 主色：深苔绿 */
+  --accent: #3f6b52;
+  --accent-hover: #355a45;
+  --accent-soft: #e6efe8;
+  --accent-contrast: #ffffff;
+
+  /* 语义色 */
   --warning: #9a5a14;
   --danger: #a83f3b;
-  --focus: #176c70;
-  --accent-contrast: #fff;
-  font-family:
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    'Microsoft YaHei UI',
-    sans-serif;
+
+  /* 字体：拉丁与数字用 Outfit，中文按字体栈自动接力系统黑体 */
+  --font-display: Outfit, 'PingFang SC', 'PingFang HK', 'Microsoft YaHei', sans-serif;
+  --font-text: 'PingFang SC', 'PingFang HK', 'Microsoft YaHei UI', system-ui, sans-serif;
+
+  /* 字阶 */
+  --text-display-lg: 30px;
+  --text-display-md: 19px;
+  --text-display-sm: 16px;
+  --text-body: 15px;
+  --text-meta: 12.5px;
+  --text-micro: 11px;
+
+  font-family: var(--font-text);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -29,17 +49,20 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --canvas: #1b2528;
-    --surface: #243135;
-    --ink: #e8f0f0;
-    --muted: #b0c0c1;
-    --accent: #72c0be;
-    --accent-soft: #30494a;
-    --line: #3c4c50;
-    --warning: #f1b866;
-    --danger: #f18f88;
-    --focus: #72c0be;
-    --accent-contrast: #162426;
+    --canvas: #101113;
+    --surface: #1a1c1f;
+    --surface-muted: #232529;
+    --ink: #f2f2f3;
+    --ink-secondary: #a1a1a6;
+    --ink-tertiary: #6d6d73;
+    --line: rgb(255 255 255 / 9%);
+    --line-soft: rgb(255 255 255 / 5%);
+    --accent: #7fb894;
+    --accent-hover: #93c4a5;
+    --accent-soft: #22302a;
+    --accent-contrast: #10231a;
+    --warning: #e0a04f;
+    --danger: #e0796f;
   }
 }
 
@@ -49,29 +72,51 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --canvas: #1b2528;
-  --surface: #243135;
-  --ink: #e8f0f0;
-  --muted: #b0c0c1;
-  --accent: #72c0be;
-  --accent-soft: #30494a;
-  --line: #3c4c50;
-  --warning: #f1b866;
-  --danger: #f18f88;
-  --focus: #72c0be;
-  --accent-contrast: #162426;
+  --canvas: #101113;
+  --surface: #1a1c1f;
+  --surface-muted: #232529;
+  --ink: #f2f2f3;
+  --ink-secondary: #a1a1a6;
+  --ink-tertiary: #6d6d73;
+  --line: rgb(255 255 255 / 9%);
+  --line-soft: rgb(255 255 255 / 5%);
+  --accent: #7fb894;
+  --accent-hover: #93c4a5;
+  --accent-soft: #22302a;
+  --accent-contrast: #10231a;
+  --warning: #e0a04f;
+  --danger: #e0796f;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
-}
-body {
   margin: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+body {
   min-width: 480px;
   min-height: 100vh;
   color: var(--ink);
   background: var(--canvas);
+  font-family: var(--font-text);
+  font-size: var(--text-body);
+  line-height: 1.55;
 }
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
 button,
 input {
   font: inherit;
@@ -81,7 +126,7 @@ button {
 }
 button:focus-visible,
 input:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--focus) 55%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;
 }
 #root {
@@ -108,6 +153,7 @@ input:focus-visible {
   align-items: center;
   gap: 10px;
   padding: 0 10px 28px;
+  font-family: var(--font-display);
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -129,7 +175,7 @@ input:focus-visible {
   align-items: center;
   justify-content: space-between;
   margin: 4px 4px 8px 10px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
   font-weight: 650;
 }
@@ -138,7 +184,7 @@ input:focus-visible {
   border-radius: 6px;
   padding: 5px 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--ink-secondary);
   cursor: pointer;
   font-size: 12px;
 }
@@ -170,7 +216,7 @@ input:focus-visible {
   padding: 0 4px;
   border: 0;
   border-radius: 4px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   background: transparent;
   cursor: pointer;
 }
@@ -187,7 +233,7 @@ input:focus-visible {
   padding: 0;
   border: 0;
   border-radius: 5px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   background: transparent;
   cursor: pointer;
   font-weight: 700;
@@ -238,7 +284,7 @@ input:focus-visible {
 }
 .order-keyboard-actions button:focus-visible,
 .order-drag-handle:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 .nav-row {
@@ -252,7 +298,7 @@ input:focus-visible {
   border-radius: 7px;
   background: transparent;
   text-align: left;
-  color: var(--muted);
+  color: var(--ink-secondary);
   cursor: pointer;
   font-size: 13px;
 }
@@ -273,7 +319,7 @@ input:focus-visible {
 }
 .sidebar-hint {
   margin: 5px 10px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
   line-height: 1.55;
 }
@@ -293,7 +339,7 @@ input:focus-visible {
 }
 .sidebar-foot {
   padding: 17px 10px 2px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 11px;
 }
 .workspace {
@@ -303,7 +349,7 @@ input:focus-visible {
   margin: 0 auto;
   padding: 50px clamp(24px, 4vw, 64px) 72px;
   overflow-x: auto;
-  scrollbar-color: var(--muted) var(--canvas);
+  scrollbar-color: var(--ink-secondary) var(--canvas);
   scrollbar-width: thin;
 }
 .workspace::-webkit-scrollbar {
@@ -316,10 +362,10 @@ input:focus-visible {
 .workspace::-webkit-scrollbar-thumb {
   border: 2px solid var(--canvas);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--muted) 60%, transparent);
+  background: color-mix(in srgb, var(--ink-secondary) 60%, transparent);
 }
 .workspace::-webkit-scrollbar-thumb:hover {
-  background: var(--muted);
+  background: var(--ink-secondary);
 }
 .workspace-scrollbar {
   position: fixed;
@@ -337,7 +383,7 @@ input:focus-visible {
   touch-action: none;
 }
 .workspace-scrollbar:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .workspace-scrollbar-thumb {
@@ -346,7 +392,7 @@ input:focus-visible {
   left: 0;
   height: 6px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--muted) 72%, transparent);
+  background: color-mix(in srgb, var(--ink-secondary) 72%, transparent);
   cursor: grab;
 }
 .workspace-scrollbar-thumb:active {
@@ -354,7 +400,7 @@ input:focus-visible {
   cursor: grabbing;
 }
 .workspace:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--focus) 55%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: -3px;
 }
 .workspace-workbench {
@@ -374,14 +420,15 @@ input:focus-visible {
 }
 .eyebrow {
   margin-bottom: 9px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 h1 {
   margin: 0;
-  font-size: 29px;
+  font-size: var(--text-display-lg);
+  font-weight: 600;
   line-height: 1.2;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.025em;
 }
 .header-actions {
   display: flex;
@@ -409,7 +456,7 @@ h1 {
 }
 .quiet-button {
   border: 1px solid transparent;
-  color: var(--muted);
+  color: var(--ink-secondary);
   background: transparent;
 }
 .quiet-button:hover {
@@ -438,8 +485,8 @@ h1 {
   font-weight: 650;
 }
 .list-heading span {
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--ink-tertiary);
+  font-size: 12px;
 }
 .workbench-grid {
   display: grid;
@@ -579,7 +626,7 @@ h1 {
 .tag-delete-confirm p {
   flex-basis: 100%;
   margin: 0;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .attachment-task-row {
@@ -603,7 +650,7 @@ h1 {
   color: var(--accent);
 }
 .completed-title {
-  color: var(--muted);
+  color: var(--ink-tertiary);
   text-decoration: line-through;
 }
 .check-button {
@@ -612,7 +659,7 @@ h1 {
   width: 19px;
   height: 19px;
   padding: 0;
-  border: 1px solid #9eadae;
+  border: 1px solid var(--ink-tertiary);
   border-radius: 50%;
   color: #fff;
   background: transparent;
@@ -639,7 +686,7 @@ h1 {
 }
 .item-meta {
   margin-top: 5px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 11px;
 }
 .item-date {
@@ -649,8 +696,8 @@ h1 {
   font-size: 12px;
 }
 .item-date span {
-  color: var(--muted);
-  font-size: 10px;
+  color: var(--ink-tertiary);
+  font-size: 11px;
 }
 .item-actions {
   display: flex;
@@ -658,11 +705,11 @@ h1 {
   opacity: 0.75;
 }
 .is-complete .item-title {
-  color: var(--muted);
+  color: var(--ink-tertiary);
   text-decoration: line-through;
 }
 .is-complete .item-date {
-  color: var(--muted);
+  color: var(--ink-tertiary);
 }
 .is-overdue .item-date,
 .is-overdue .item-date span,
@@ -672,14 +719,14 @@ h1 {
 .is-complete .item-meta,
 .is-complete .item-date,
 .is-complete .item-date span {
-  color: var(--muted);
+  color: var(--ink-tertiary);
 }
 .empty-list {
   display: grid;
   justify-items: start;
   gap: 9px;
   margin-top: 38px;
-  color: var(--muted);
+  color: var(--ink-secondary);
 }
 .empty-list p {
   margin: 0;
@@ -710,7 +757,7 @@ h1 {
 }
 .welcome-state p {
   margin: 11px 0 23px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -719,7 +766,7 @@ h1 {
 }
 .tag-library-description {
   margin: 18px 0 0;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -769,7 +816,7 @@ h1 {
 .countdown-date-line,
 .countdown-note {
   margin: 5px 0 0;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .countdown-card-actions {
@@ -794,6 +841,8 @@ h1 {
   gap: 7px;
   margin: auto 0 6px;
   color: var(--countdown-accent, var(--accent));
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
   font-size: clamp(38px, 5vw, 54px);
   font-weight: 580;
   letter-spacing: -0.045em;
@@ -836,7 +885,7 @@ h1 {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .focus-duration-settings input {
@@ -890,7 +939,7 @@ h1 {
 }
 .panel-heading > span,
 .panel-heading > div > span {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .focus-target-row {
@@ -928,7 +977,7 @@ h1 {
 }
 .focus-target-row small {
   margin-top: 4px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 11px;
 }
 .focus-target-icon {
@@ -944,7 +993,7 @@ h1 {
 }
 .focus-empty {
   margin: 14px 2px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -961,7 +1010,7 @@ h1 {
 }
 .focus-timer-heading p {
   margin: 6px 0 0;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .focus-clock {
@@ -994,23 +1043,25 @@ h1 {
   transition: stroke-dashoffset 300ms linear;
 }
 .focus-clock.is-break {
-  color: var(--focus);
+  color: var(--accent);
 }
 .focus-clock.is-break .focus-clock-progress {
-  stroke: var(--focus);
+  stroke: var(--accent);
 }
 .focus-clock > div {
   display: grid;
   gap: 4px;
 }
 .focus-clock strong {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
   font-size: clamp(38px, 5vw, 54px);
   font-weight: 560;
   letter-spacing: -0.05em;
   line-height: 1;
 }
 .focus-clock span {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .focus-controls {
@@ -1036,15 +1087,17 @@ h1 {
   background: var(--canvas);
 }
 .focus-stat-grid article > span {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 11px;
 }
 .focus-stat-grid strong {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
   font-size: 20px;
   font-weight: 620;
 }
 .focus-stat-grid small {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 10px;
   font-weight: 500;
 }
@@ -1067,7 +1120,7 @@ h1 {
   border-bottom: 1px solid var(--line);
 }
 .focus-session-mark {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 10px;
 }
 .focus-session-mark.is-complete {
@@ -1089,11 +1142,11 @@ h1 {
 }
 .focus-session-list small {
   margin-top: 3px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 10px;
 }
 .focus-session-duration {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 11px;
   white-space: nowrap;
 }
@@ -1137,7 +1190,7 @@ h1 {
   font-size: 14px;
 }
 .tag-library-list > h2 span {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 11px;
   font-weight: 400;
 }
@@ -1161,7 +1214,7 @@ h1 {
 .tag-library-row > .tag-delete-confirm p {
   flex: 1 1 260px;
   margin: 0;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .notice-dot {
@@ -1185,7 +1238,7 @@ h1 {
 .settings-row p,
 .settings-note {
   margin: 7px 0 0;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .settings-row input {
@@ -1237,7 +1290,7 @@ h1 {
 }
 .file-drop-hint {
   margin: 10px 0 4px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .temporary-drop-zone.is-drop-active {
@@ -1254,7 +1307,7 @@ h1 {
 .task-description p,
 .task-content,
 .detail-empty {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 13px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -1278,7 +1331,7 @@ h1 {
   gap: 10px;
 }
 .detail-section-heading span {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 11px;
 }
 .detail-empty {
@@ -1392,7 +1445,7 @@ h1 {
 .task-link-url,
 .task-link-note {
   max-width: 100%;
-  color: var(--muted);
+  color: var(--ink-secondary);
   overflow-wrap: anywhere;
   line-height: 1.5;
 }
@@ -1408,7 +1461,7 @@ h1 {
   cursor: pointer;
 }
 .task-link-url:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .task-link-dialog {
@@ -1433,7 +1486,7 @@ h1 {
 }
 .loading-state {
   padding: 60px 0;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 13px;
 }
 .notice-error {
@@ -1489,14 +1542,14 @@ h1 {
 }
 .dialog p {
   margin: 0;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 13px;
   line-height: 1.6;
 }
 .dialog label {
   display: grid;
   gap: 7px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .dialog input:not([type='checkbox']) {
@@ -1519,7 +1572,7 @@ h1 {
   cursor: pointer;
 }
 .date-time-trigger::placeholder {
-  color: var(--muted);
+  color: var(--ink-secondary);
 }
 .date-time-popover {
   position: fixed;
@@ -1571,7 +1624,7 @@ h1 {
 }
 .date-time-weekdays {
   margin-bottom: 4px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .date-time-days button,
@@ -1619,13 +1672,13 @@ h1 {
   min-width: 48px;
 }
 .date-time-wheel-label {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .date-time-time-separator {
   align-self: center;
   margin-top: 17px;
-  color: var(--muted);
+  color: var(--ink-secondary);
 }
 .date-time-wheel {
   width: 48px;
@@ -1655,7 +1708,8 @@ h1 {
   height: 28px;
   place-items: center;
   border-radius: 5px;
-  color: var(--muted);
+  font-family: var(--font-display);
+  color: var(--ink-secondary);
   scroll-snap-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -1665,7 +1719,7 @@ h1 {
   font-weight: 650;
 }
 .date-time-wheel:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--accent);
 }
 .date-time-wheel-group .date-time-wheel {
   font-size: 13px;
@@ -1818,7 +1872,7 @@ h1 {
   padding: 5px;
   border: 1px solid transparent;
   border-radius: 7px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   background: transparent;
   font: inherit;
   font-size: 12px;
@@ -1905,7 +1959,7 @@ h1 {
   white-space: nowrap;
 }
 .habit-week-tooltip span {
-  color: var(--muted);
+  color: var(--ink-secondary);
   white-space: nowrap;
 }
 .habit-week-day:hover .habit-week-tooltip,
@@ -1933,7 +1987,7 @@ h1 {
   font-size: 14px;
 }
 .habit-time-group > h2 span {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
   font-weight: 400;
 }
@@ -1995,7 +2049,7 @@ h1 {
   font-size: 14px;
 }
 .habit-card-copy small {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 11px;
 }
 .habit-week-checks {
@@ -2051,7 +2105,7 @@ h1 {
 }
 .habit-detail-heading p {
   margin: 4px 0 0;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .habit-stat-grid {
@@ -2068,14 +2122,16 @@ h1 {
   background: var(--canvas);
 }
 .habit-stat-grid span {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 11px;
 }
 .habit-stat-grid strong {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
   font-size: 18px;
 }
 .habit-stat-grid strong small {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 11px;
   font-weight: 400;
 }
@@ -2087,7 +2143,7 @@ h1 {
   font-size: 13px;
 }
 .habit-recent p {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .habit-recent-grid {
@@ -2122,7 +2178,7 @@ h1 {
 .habit-dialog label {
   display: grid;
   gap: 6px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 13px;
 }
 .habit-dialog input,
@@ -2144,7 +2200,7 @@ h1 {
 }
 .habit-dialog legend {
   padding: 0 4px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .habit-icon-options,
@@ -2293,7 +2349,7 @@ h1 {
   display: flex;
   align-items: center;
   gap: 9px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .archive-filter select {
@@ -2352,7 +2408,7 @@ h1 {
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 .calendar-weekdays {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
   text-align: center;
 }
@@ -2376,7 +2432,7 @@ h1 {
   min-height: min(34vh, 320px);
 }
 .calendar-day.is-adjacent {
-  color: var(--muted);
+  color: var(--ink-secondary);
   background: color-mix(in srgb, var(--canvas) 70%, var(--surface));
 }
 .calendar-day.is-today {
@@ -2389,6 +2445,8 @@ h1 {
   min-width: 24px;
   min-height: 24px;
   border-radius: 50%;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
   font-size: 13px;
 }
 .calendar-day.is-today .calendar-day-number {
@@ -2444,8 +2502,8 @@ h1 {
   background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface));
 }
 .calendar-entry.is-complete {
-  color: var(--muted);
-  background: color-mix(in srgb, var(--muted) 16%, var(--surface));
+  color: var(--ink-tertiary);
+  background: color-mix(in srgb, var(--ink-secondary) 16%, var(--surface));
   text-decoration: line-through;
 }
 .calendar-entry-group {
@@ -2496,7 +2554,7 @@ h1 {
   gap: 7px;
   min-height: 44px;
   border-bottom: 1px solid var(--line);
-  color: var(--muted);
+  color: var(--ink-secondary);
   background: var(--surface);
   font-size: 12px;
 }
@@ -2506,6 +2564,8 @@ h1 {
   height: 25px;
   place-items: center;
   border-radius: 50%;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
   color: var(--ink);
   font-size: 13px;
 }
@@ -2521,7 +2581,8 @@ h1 {
 }
 .calendar-hour-slot > time {
   padding: 4px 3px 0;
-  color: var(--muted);
+  font-family: var(--font-display);
+  color: var(--ink-secondary);
   font-size: 10px;
   text-align: right;
 }
@@ -2535,7 +2596,7 @@ h1 {
 }
 .calendar-entry-time {
   flex: 0 0 auto;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-variant-numeric: tabular-nums;
 }
 .calendar-year-grid {
@@ -2581,7 +2642,7 @@ h1 {
   background: var(--accent);
 }
 .calendar-year-day.is-adjacent {
-  color: var(--muted);
+  color: var(--ink-secondary);
   opacity: 0.52;
 }
 .calendar-year-day small {
@@ -2591,7 +2652,7 @@ h1 {
 }
 .calendar-year-day.is-complete,
 .calendar-year-day.is-complete small {
-  color: var(--muted);
+  color: var(--ink-tertiary);
   text-decoration: line-through;
 }
 .calendar-agenda {
@@ -2608,7 +2669,7 @@ h1 {
 }
 .calendar-agenda-day h2 {
   margin: 0;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 13px;
   font-weight: 500;
 }
@@ -2618,7 +2679,7 @@ h1 {
 }
 .calendar-empty {
   padding: 40px 0;
-  color: var(--muted);
+  color: var(--ink-secondary);
   text-align: center;
 }
 .quadrants-page {
@@ -2638,7 +2699,7 @@ h1 {
 .quadrant-filters label {
   display: grid;
   gap: 4px;
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 11px;
 }
 .quadrant-filters select {
@@ -2678,7 +2739,7 @@ h1 {
 }
 .quadrant-panel > header > span,
 .quadrant-empty {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 12px;
 }
 .quadrant-urgentImportant h2 {
@@ -2688,7 +2749,7 @@ h1 {
   color: var(--warning);
 }
 .quadrant-notImportantUrgent h2 {
-  color: var(--focus);
+  color: var(--accent);
 }
 .quadrant-notImportantNotUrgent h2 {
   color: var(--accent);
@@ -2724,7 +2785,7 @@ h1 {
 }
 .quadrant-card-meta,
 .quadrant-card-parent {
-  color: var(--muted);
+  color: var(--ink-secondary);
   font-size: 11px;
 }
 .quadrant-card .task-tag-list {
