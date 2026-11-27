@@ -169,7 +169,14 @@ input:focus-visible {
   font-weight: 600;
   letter-spacing: -0.02em;
 }
-.brand-mark,
+/* 品牌标识：单线图形直接落在侧边栏表面，苔绿主色留给按钮、选中态与焦点环。 */
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: var(--ink);
+}
 .welcome-mark {
   display: grid;
   place-items: center;

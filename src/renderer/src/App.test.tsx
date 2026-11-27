@@ -297,6 +297,15 @@ describe('时间清单 主界面', () => {
     expect(await screen.findByText('时间清单')).toBeTruthy()
   })
 
+  it('侧边栏品牌标识是矢量图形，不是文字色块', async () => {
+    makeApi()
+    const { container } = render(<App />)
+
+    const mark = container.querySelector('.brand-mark')
+    expect(mark?.tagName.toLowerCase()).toBe('svg')
+    expect(mark?.textContent).toBe('')
+  })
+
   it('可从侧边栏分组菜单打开删除确认', async () => {
     const { group } = makeApi()
     const user = userEvent.setup()

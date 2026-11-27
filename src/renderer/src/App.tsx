@@ -27,6 +27,7 @@ import HabitsPage from './HabitsPage'
 import WorkspaceScrollbar from './WorkspaceScrollbar'
 import DateTimePicker from './DateTimePicker'
 import { Icon } from './components/Icon'
+import { BrandMark } from './components/BrandMark'
 import TaskRowActions from './components/TaskRowActions'
 import useTaskRowDrag, { REORDER_DRAG_TYPE } from './useTaskRowDrag'
 
@@ -1804,9 +1805,7 @@ function App(): React.JSX.Element {
     <div className="app-shell">
       <aside className="sidebar" aria-label="主导航">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            时
-          </span>
+          <BrandMark className="brand-mark" />
           <span>{APP_NAME}</span>
         </div>
         <div className="side-section-head">

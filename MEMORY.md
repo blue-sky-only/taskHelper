@@ -38,6 +38,7 @@
 - 渲染层样式集中在 `src/renderer/src/assets/main.css`，视觉令牌集中在 `:root`；深色模式通过 `prefers-color-scheme` 与 `:root[data-theme='dark']` 覆盖同一套令牌，不另写一套组件样式。浅色、深色与标签色必须满足 WCAG AA 对比度，勾选框等控件边界不低于 3:1。
 - 字体分展示与正文两套：展示字体 `--font-display` 为自托管的 Outfit 可变字体（100–900，位于 `src/renderer/src/assets/fonts/`，SIL Open Font License 1.1），只含拉丁与数字字形，中文按字体栈自动接力系统黑体，因此不打包中文字体；正文 `--font-text` 使用系统字体栈。
 - 图标由本地 `src/renderer/src/components/Icon.tsx` 提供 16px 描边图标，不引入第三方图标库；导航与行内操作一律使用图标加可见文字，不单靠图标承载关键操作。
+- 品牌标识是独立的 `BrandMark` 组件（`src/renderer/src/components/BrandMark.tsx`）：一笔连续的“时波”单线图形，24×24 网格、线宽 1.7、圆头圆角；侧边栏以 18px 单色描边显示，不加底板，苔绿主色因此不再被标识占用。应用图标用同一图形反白放在苔绿圆角方块上（`build/icon.png`、`build/icon.icns`；Windows 的 `icon.ico` 由 electron-builder 从 PNG 生成，构建目录不保留 `icon.ico`）。
 - 层级表达依赖 1px 发丝线与留白，阴影只用于弹窗、菜单、下拉和提示等浮层；常驻列表不套卡片。
 
 ## 开发约定
