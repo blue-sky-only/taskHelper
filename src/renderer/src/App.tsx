@@ -20,6 +20,7 @@ import type {
   TemporaryItem
 } from '../../shared/api'
 import { getCountdownDateState } from '../../shared/countdown-date'
+import { localDateTimeToIso } from '../../shared/local-date-time'
 import FocusPage from './FocusPage'
 import HabitsPage from './HabitsPage'
 import WorkspaceScrollbar from './WorkspaceScrollbar'
@@ -109,6 +110,31 @@ function localDateTime(value: string): string {
   const date = new Date(value)
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
   return local.toISOString().slice(0, 16)
+}
+
+/**
+ * 解析表单中的截止时间与提醒时间。
+ * 输入框只校验文本形状，2 月 30 日这类不存在的日期会被悄悄顺延到下个月，
+ * 格式非法时转换还会抛出异常，这里统一校验并给出中文提示。
+ */
+function readFormTimes(
+  dueValue: string,
+  reminderValue: string,
+  reminderEnabled: boolean,
+  setError: (message: string) => void
+): { dueAt: string; reminderAt: string | null } | null {
+  const dueAt = localDateTimeToIso(dueValue)
+  if (!dueAt) {
+    setError('请填写有效的截止时间。')
+    return null
+  }
+  if (!reminderEnabled || !reminderValue) return { dueAt, reminderAt: null }
+  const reminderAt = localDateTimeToIso(reminderValue)
+  if (!reminderAt) {
+    setError('请填写有效的提醒时间。')
+    return null
+  }
+  return { dueAt, reminderAt }
 }
 
 function attachmentTaskTitle(fileName: string): string {
@@ -1002,10 +1028,11 @@ function App(): React.JSX.Element {
       setError('请填写事项名称和截止日期、时间。')
       return
     }
+    const times = readFormTimes(dueValue, reminderValue, reminderEnabled, setError)
+    if (!times) return
     const input = {
       title,
-      dueAt: new Date(dueValue).toISOString(),
-      reminderAt: reminderEnabled && reminderValue ? new Date(reminderValue).toISOString() : null
+      ...times
     }
     const result =
       dialog?.kind === 'item' && dialog.item
@@ -1052,6 +1079,8 @@ function App(): React.JSX.Element {
       setError('请先填写事项名称、截止日期和已启用的提醒时间。')
       return
     }
+    const times = readFormTimes(dueValue, reminderValue, reminderEnabled, setError)
+    if (!times) return
     setError('')
     setAttachmentRootUnavailable(false)
     setDialog({
@@ -1059,8 +1088,7 @@ function App(): React.JSX.Element {
       item: dialog.item,
       input: {
         title,
-        dueAt: new Date(dueValue).toISOString(),
-        reminderAt: reminderEnabled ? new Date(reminderValue).toISOString() : null,
+        ...times,
         tagIds: selectedTagIds,
         quadrant: dialogQuadrant || null
       }
@@ -1309,12 +1337,13 @@ function App(): React.JSX.Element {
       setError('请填写任务名称和截止日期、时间。')
       return
     }
+    const times = readFormTimes(dueValue, reminderValue, reminderEnabled, setError)
+    if (!times) return
     const input = {
       title,
       introduction,
       content,
-      dueAt: new Date(dueValue).toISOString(),
-      reminderAt: reminderEnabled && reminderValue ? new Date(reminderValue).toISOString() : null
+      ...times
     }
     const result =
       dialog?.kind === 'attachment-task' && dialog.task
@@ -1390,10 +1419,11 @@ function App(): React.JSX.Element {
       setError('请填写子任务名称和截止日期、时间。')
       return
     }
+    const times = readFormTimes(dueValue, reminderValue, reminderEnabled, setError)
+    if (!times) return
     const input = {
       title,
-      dueAt: new Date(dueValue).toISOString(),
-      reminderAt: reminderEnabled && reminderValue ? new Date(reminderValue).toISOString() : null
+      ...times
     }
     const result = dialog.subtask
       ? await api.subtasks.update({ id: dialog.subtask.id, ...input })

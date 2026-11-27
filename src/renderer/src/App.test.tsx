@@ -561,8 +561,41 @@ describe('TaskHelper 主界面', () => {
     })
   })
 
-  it('临时事项可保存四象限和自定义分类标签', async () => {
+  it('截止日期填入不存在的日期时给出提示且不保存', async () => {
     const user = userEvent.setup()
+    const { api } = makeApi()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '＋ 添加事项' }))
+    const dialog = await screen.findByRole('dialog', { name: '添加事项' })
+    await user.type(within(dialog).getByLabelText('事项名称'), '日期不存在的事项')
+    await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-02-30T10:00')
+
+    await user.click(within(dialog).getByRole('button', { name: '保存事项' }))
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole('alert').textContent).toContain('有效的截止时间')
+    )
+    expect(api.temporaryItems.create).not.toHaveBeenCalled()
+  })
+
+  it('截止日期填入格式非法的内容时给出提示且不保存', async () => {
+    const user = userEvent.setup()
+    const { api } = makeApi()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '＋ 添加事项' }))
+    const dialog = await screen.findByRole('dialog', { name: '添加事项' })
+    await user.type(within(dialog).getByLabelText('事项名称'), '日期格式非法的事项')
+    await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-13-01T10:00')
+
+    await user.click(within(dialog).getByRole('button', { name: '保存事项' }))
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole('alert').textContent).toContain('有效的截止时间')
+    )
+    expect(api.temporaryItems.create).not.toHaveBeenCalled()
+  })
+
+  it('临时事项可保存四象限和自定义分类标签', async () => {    const user = userEvent.setup()
     const { api, tag } = makeApi()
     api.tags.list = vi.fn(async () => ({ ok: true as const, data: [tag] }))
     render(<App />)
