@@ -426,6 +426,47 @@ describe('TaskHelper 主界面', () => {
     expect(await screen.findByText('生日')).toBeTruthy()
   })
 
+  it('跨过午夜后倒数日的天数立即更新', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-24T23:59:00'))
+    try {
+      const { api } = makeApi()
+      const countdown: Countdown = {
+        id: 'countdown-cross-day',
+        title: '跨天事件',
+        targetDate: '2026-12-25',
+        yearly: false,
+        note: '',
+        style: 'ocean',
+        sortOrder: 0,
+        createdAt: '2026-10-30T00:00:00.000Z',
+        updatedAt: '2026-10-30T00:00:00.000Z'
+      }
+      api.countdowns.list = vi.fn(async () => ({ ok: true as const, data: [countdown] }))
+      render(<App />)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      fireEvent.click(screen.getByRole('button', { name: '倒数日' }))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      expect(screen.getByLabelText('还有 1 天')).toBeTruthy()
+
+      // 没有任何未完成且未过期的事项，只能靠午夜推进时钟。
+      vi.setSystemTime(new Date('2026-12-25T00:01:00'))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+      })
+
+      expect(screen.getByLabelText('今天')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('支持通过卡片拖放调整顺序并写入本机排序', async () => {
     const { api } = makeApi()
     const first: Countdown = {

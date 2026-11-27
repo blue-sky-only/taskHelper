@@ -363,16 +363,23 @@ function App(): React.JSX.Element {
   const calendarTooltip = focusedCalendarTooltip ?? hoveredCalendarTooltip
 
   useEffect(() => {
+    const current = Date.now()
     const nextDueAt = [...items, ...attachmentTasks, ...subtasks]
       .filter((task) => !task.completedAt)
       .map((task) => Date.parse(task.dueAt))
-      .filter((dueAt) => Number.isFinite(dueAt) && dueAt >= now)
+      .filter((dueAt) => Number.isFinite(dueAt) && dueAt >= current)
       .sort((left, right) => left - right)[0]
-    if (nextDueAt === undefined) return
+
+    // 除了最近的截止时间，还要在本地时间跨过零点时醒来，
+    // 否则没有待办时时钟会停住，倒数日无法翻到新的一天。
+    const nextMidnight = new Date(current)
+    nextMidnight.setHours(24, 0, 0, 0)
+    const wakeAt = Math.min(nextDueAt ?? Number.POSITIVE_INFINITY, nextMidnight.getTime())
+    if (!Number.isFinite(wakeAt)) return
 
     const timeout = window.setTimeout(
       () => setNow(Date.now()),
-      Math.min(nextDueAt - now + 1, 2_147_483_647)
+      Math.min(Math.max(wakeAt - current + 1, 1), 2_147_483_647)
     )
     return () => window.clearTimeout(timeout)
   }, [attachmentTasks, items, now, subtasks])
