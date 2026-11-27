@@ -612,6 +612,20 @@ h1 {
   background: color-mix(in srgb, var(--danger) 8%, var(--surface));
   box-shadow: inset 3px 0 0 var(--danger);
 }
+/* 逾期行悬浮：保持危险色系并加深一档，避免红色突变为中性灰 */
+.item-row.is-overdue:hover:not([data-task-dragging] *),
+.attachment-task-row.is-overdue:hover:not([data-task-dragging] *) {
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+}
+/* 逾期行悬浮：标题保持墨色，不切换为主色绿 */
+.item-row.is-overdue:hover:not([data-task-dragging] *) .item-title,
+.attachment-task-row.is-overdue:hover:not([data-task-dragging] *) .item-title {
+  color: var(--ink);
+}
+/* 逾期行的附件任务标题按钮悬浮时同样保持墨色 */
+.is-overdue .attachment-task-link:hover {
+  color: var(--ink);
+}
 .overdue-check-offset {
   margin-left: 10px;
 }

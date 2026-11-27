@@ -1458,6 +1458,33 @@ describe('TaskHelper 主界面', () => {
     ).not.toContain('is-overdue')
   })
 
+  it('悬浮逾期任务时仍保留整行逾期语义标记', async () => {
+    const { api, item, attachmentTask } = makeApi()
+    const overdueAt = new Date(Date.now() - 60_000).toISOString()
+    api.temporaryItems.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [{ ...item, dueAt: overdueAt }]
+    }))
+    api.attachmentTasks.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [{ ...attachmentTask, dueAt: overdueAt }]
+    }))
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const overdueTask = await screen.findByRole('button', {
+      name: `打开附件任务：${attachmentTask.title}`
+    })
+    const overdueRow = overdueTask.closest('li')!
+    expect(overdueRow.className).toContain('is-overdue')
+
+    await user.hover(overdueTask)
+
+    expect(overdueRow.className).toContain('is-overdue')
+    expect(within(overdueRow).getByText('已逾期')).toBeTruthy()
+  })
+
   it('窄窗口工作台可聚焦横向滚动，且逾期侧标与完成按钮留有间距', async () => {
     const { api, item, attachmentTask } = makeApi()
     const overdueAt = new Date(Date.now() - 60_000).toISOString()
