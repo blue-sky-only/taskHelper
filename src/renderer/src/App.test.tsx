@@ -936,6 +936,37 @@ describe('TaskHelper 主界面', () => {
     expect(api.temporaryItems.list).toHaveBeenCalledWith({ groupId: group.id })
   })
 
+  it('编辑事项时只显示该事项自己的四象限分类', async () => {
+    const user = userEvent.setup()
+    const { api, group, item } = makeApi()
+    const otherEntry: QuadrantEntry = {
+      id: 'item-other',
+      groupId: group.id,
+      groupName: group.name,
+      title: '其他事项',
+      targetType: 'temporaryItem',
+      dueAt: '2026-10-31T09:00:00.000Z',
+      completedAt: null,
+      quadrant: 'importantNotUrgent',
+      tags: []
+    }
+    const ownEntry: QuadrantEntry = {
+      ...otherEntry,
+      id: item.id,
+      title: item.title,
+      quadrant: 'urgentImportant'
+    }
+    api.quadrants.list = vi.fn(async () => ({ ok: true as const, data: [otherEntry, ownEntry] }))
+    api.temporaryItems.list = vi.fn(async () => ({ ok: true as const, data: [item] }))
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: '更多事项操作：交付报告' }))
+    await user.click(screen.getByRole('menuitem', { name: '编辑' }))
+
+    const dialog = await screen.findByRole('dialog', { name: '编辑事项' })
+    expect(within(dialog).getByLabelText('四象限分类')).toHaveProperty('value', 'urgentImportant')
+  })
+
   it('从全局导航进入月历并以周日开头查询 42 天可见范围', async () => {
     const user = userEvent.setup()
     const { api } = makeApi()
@@ -1227,6 +1258,54 @@ describe('TaskHelper 主界面', () => {
     await user.click(screen.getByRole('menuitem', { name: '编辑' }))
 
     expect(await screen.findByRole('dialog', { name: '编辑附件任务' })).toBeTruthy()
+  })
+
+  it('连续打开两个附件任务编辑框时，后一个显示自己的标签', async () => {
+    const user = userEvent.setup()
+    const { api, attachmentTask, tag } = makeApi()
+    const secondTask: AttachmentTask = {
+      ...attachmentTask,
+      id: 'attachment-2',
+      title: '第二个附件任务'
+    }
+    const secondTag: Tag = { ...tag, id: 'tag-2', name: '供应商' }
+    api.attachmentTasks.list = vi.fn(async () => ({
+      ok: true as const,
+      data: [attachmentTask, secondTask]
+    }))
+    api.tags.list = vi.fn(async () => ({ ok: true as const, data: [tag, secondTag] }))
+    // 第一个任务的标签读取被挂起，等第二个弹窗打开后再放行，制造旧响应迟到的场景。
+    let releaseFirstTags: (() => void) | undefined
+    api.tags.listForTask = vi.fn(async ({ taskId }: { taskId: string }) => {
+      if (taskId === attachmentTask.id) {
+        await new Promise<void>((resolve) => {
+          releaseFirstTags = resolve
+        })
+        return { ok: true as const, data: [tag] }
+      }
+      return { ok: true as const, data: [secondTag] }
+    })
+
+    render(<App />)
+    const firstLink = await screen.findByRole('button', { name: '打开附件任务：客户提案' })
+    const secondLink = screen.getByRole('button', { name: '打开附件任务：第二个附件任务' })
+
+    await user.click(within(firstLink.closest('li')!).getByRole('button', { name: '更多附件任务操作：客户提案' }))
+    await user.click(screen.getByRole('menuitem', { name: '编辑' }))
+    await user.click(within(secondLink.closest('li')!).getByRole('button', { name: '更多附件任务操作：第二个附件任务' }))
+    await user.click(screen.getByRole('menuitem', { name: '编辑' }))
+
+    const dialog = await screen.findByRole('dialog', { name: '编辑附件任务' })
+    await waitFor(() =>
+      expect(within(dialog).getByLabelText('使用标签：供应商')).toHaveProperty('checked', true)
+    )
+
+    // 第一个任务的标签响应迟到，不应覆盖当前弹窗的标签。
+    releaseFirstTags?.()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+
+    expect(within(dialog).getByLabelText('使用标签：供应商')).toHaveProperty('checked', true)
+    expect(within(dialog).getByLabelText('使用标签：客户')).toHaveProperty('checked', false)
   })
 
   it.each([

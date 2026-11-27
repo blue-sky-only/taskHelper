@@ -354,6 +354,8 @@ function App(): React.JSX.Element {
   const calendarRequestId = useRef(0)
   // 保存操作在 await 之后需要判断当前分组是否已经改变，这里保存最新分组。
   const selectedGroupIdRef = useRef(selectedGroupId)
+  // 打开编辑弹窗需要先读取标签与象限，用请求序号保证只有最后一次打开生效。
+  const dialogRequestId = useRef(0)
   // 当前分组的未完成数量按已加载的事项与附件任务实时计算，其余分组使用数据库给出的数量。
   const groupsWithCount = useMemo(() => {
     if (!selectedGroupId) return groups
@@ -894,6 +896,7 @@ function App(): React.JSX.Element {
   }
 
   async function openItemDialog(item?: TemporaryItem): Promise<void> {
+    const requestId = ++dialogRequestId.current
     setReminderEnabled(Boolean(item?.reminderAt))
     setSelectedTagIds([])
     setDialogQuadrant('')
@@ -902,12 +905,16 @@ function App(): React.JSX.Element {
         api.tags.listForTarget({ targetType: 'temporaryItem', targetId: item.id }),
         api.quadrants.list({ groupId: item.groupId, targetType: 'temporaryItem' })
       ])
+      if (requestId !== dialogRequestId.current) return
       if (tagResult.ok) setSelectedTagIds(tagResult.data.map(({ id }) => id))
       else setError(tagResult.error.message)
       if (quadrantResult.ok)
-        setDialogQuadrant(quadrantResult.data.find(({ id }) => id === item.id)?.quadrant ?? '')
+        setDialogQuadrant(
+          quadrantResult.data.find((entry) => entry.id === item.id)?.quadrant ?? ''
+        )
       else setError(quadrantResult.error.message)
     }
+    if (requestId !== dialogRequestId.current) return
     setDialog({ kind: 'item', item })
   }
 
@@ -1256,11 +1263,13 @@ function App(): React.JSX.Element {
   }
 
   async function editAttachmentTask(task: AttachmentTask): Promise<void> {
+    const requestId = ++dialogRequestId.current
     const [allTags, taskTags, quadrantResult] = await Promise.all([
       api.tags.list(),
       api.tags.listForTask({ taskId: task.id }),
       api.quadrants.list({ groupId: task.groupId, targetType: 'attachmentTask' })
     ])
+    if (requestId !== dialogRequestId.current) return
     if (!allTags.ok || !taskTags.ok || !quadrantResult.ok) {
       setError(
         !allTags.ok
@@ -1518,6 +1527,7 @@ function App(): React.JSX.Element {
     setReminderEnabled(Boolean(subtask?.reminderAt))
     setSelectedTagIds([])
     setDialogQuadrant('')
+    const requestId = ++dialogRequestId.current
     if (subtask) {
       const [allTags, taskTags, quadrantResult] = await Promise.all([
         api.tags.list(),
@@ -1527,6 +1537,7 @@ function App(): React.JSX.Element {
           targetType: 'subtask'
         })
       ])
+      if (requestId !== dialogRequestId.current) return
       if (allTags.ok) setAvailableTags(allTags.data)
       else setError(allTags.error.message)
       if (taskTags.ok) setSelectedTagIds(taskTags.data.map(({ id }) => id))
@@ -1536,9 +1547,11 @@ function App(): React.JSX.Element {
       else setError(quadrantResult.error.message)
     } else {
       const allTags = await api.tags.list()
+      if (requestId !== dialogRequestId.current) return
       if (allTags.ok) setAvailableTags(allTags.data)
       else setError(allTags.error.message)
     }
+    if (requestId !== dialogRequestId.current) return
     setDialog({ kind: 'subtask', taskId, subtask })
   }
 
