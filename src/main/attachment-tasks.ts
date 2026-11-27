@@ -281,8 +281,8 @@ export function createAttachmentTaskService(database: Database.Database): Attach
       database
         .prepare(
           `UPDATE attachment_tasks SET archived_at = NULL, completed_at = NULL, updated_at = ?,
-            sort_order = COALESCE((SELECT MAX(sort_order) + 1 FROM attachment_tasks
-              WHERE group_id = attachment_tasks.group_id AND archived_at IS NULL), 0)
+            sort_order = COALESCE((SELECT MAX(peer.sort_order) + 1 FROM attachment_tasks AS peer
+              WHERE peer.group_id = attachment_tasks.group_id AND peer.archived_at IS NULL), 0)
             WHERE id = ?`
         )
         .run(timestamp, input.id)
