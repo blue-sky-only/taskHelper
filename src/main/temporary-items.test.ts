@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createAppDatabase } from './database'
 import { createGroupService } from './groups'
+import { createReminderService } from './reminders'
 import { createTemporaryItemService } from './temporary-items'
 
 describe('临时事项管理', () => {
@@ -156,7 +157,7 @@ describe('临时事项管理', () => {
     })
   })
 
-  it('完成事项时移除已经触发的提醒通知', () => {
+  it('完成事项后该提醒不再出现在应用内通知列表中', () => {
     const created = items.create({
       groupId,
       title: '交付报告',
@@ -172,7 +173,7 @@ describe('临时事项管理', () => {
 
     items.setCompleted({ id: created.data.id, completed: true })
 
-    expect(database.prepare('SELECT id FROM reminder_notifications').all()).toEqual([])
+    expect(createReminderService(database).listNotifications()).toEqual({ ok: true, data: [] })
   })
 
   it('删除事项后清除其关联的通知记录', () => {

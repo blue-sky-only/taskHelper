@@ -205,4 +205,67 @@ describe('提醒记录与调度', () => {
     expect(createReminderService(database).listNotifications()).toEqual({ ok: true, data: [] })
     scheduler.stop()
   })
+
+  it('提醒触发后完成事项再取消完成，不会重复补发提醒', () => {
+    const item = items.create({
+      groupId,
+      title: '重复提醒',
+      dueAt: '2026-10-28T10:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z'
+    })
+    if (!item.ok) throw new Error('测试事项应创建成功')
+    vi.setSystemTime(new Date('2026-10-27T10:00:00.000Z'))
+    const send = vi.fn()
+    const scheduler = createReminderScheduler(database, send)
+    scheduler.start()
+    expect(send).toHaveBeenCalledOnce()
+
+    items.setCompleted({ id: item.data.id, completed: true })
+    scheduler.refresh()
+    expect(createReminderService(database).listNotifications()).toEqual({ ok: true, data: [] })
+
+    items.setCompleted({ id: item.data.id, completed: false })
+    scheduler.refresh()
+    vi.advanceTimersByTime(60 * 60 * 1000)
+
+    expect(send).toHaveBeenCalledOnce()
+    const listed = createReminderService(database).listNotifications()
+    if (!listed.ok) throw new Error('应用内提醒应读取成功')
+    expect(listed.data).toHaveLength(1)
+    scheduler.stop()
+  })
+
+  it('附件任务归档再恢复后不会重复补发提醒', () => {
+    const tasks = createAttachmentTaskService(database)
+    const task = tasks.create({
+      groupId,
+      title: '归档恢复提醒',
+      introduction: '',
+      content: '',
+      dueAt: '2026-10-28T10:00:00.000Z',
+      reminderAt: '2026-10-27T09:00:00.000Z',
+      folderPath: '/tmp/task-restore-reminder'
+    })
+    if (!task.ok) throw new Error('附件任务应创建成功')
+    vi.setSystemTime(new Date('2026-10-27T10:00:00.000Z'))
+    const send = vi.fn()
+    const scheduler = createReminderScheduler(database, send)
+    scheduler.start()
+    expect(send).toHaveBeenCalledOnce()
+
+    tasks.setCompleted({ id: task.data.id, completed: true })
+    expect(tasks.archive({ id: task.data.id }).ok).toBe(true)
+    scheduler.refresh()
+    expect(createReminderService(database).listNotifications()).toEqual({ ok: true, data: [] })
+
+    expect(tasks.restore({ id: task.data.id }).ok).toBe(true)
+    scheduler.refresh()
+    vi.advanceTimersByTime(60 * 60 * 1000)
+
+    expect(send).toHaveBeenCalledOnce()
+    const listed = createReminderService(database).listNotifications()
+    if (!listed.ok) throw new Error('应用内提醒应读取成功')
+    expect(listed.data).toHaveLength(1)
+    scheduler.stop()
+  })
 })

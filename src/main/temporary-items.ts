@@ -181,18 +181,10 @@ export function createTemporaryItemService(database: Database.Database): Tempora
       }
       if (!getItem(input.id)) return failure('NOT_FOUND', '找不到这个事项。')
       const timestamp = new Date().toISOString()
-      const transaction = database.transaction(() => {
-        database
-          .prepare('UPDATE temporary_items SET completed_at = ?, updated_at = ? WHERE id = ?')
-          .run(input.completed ? timestamp : null, timestamp, input.id)
-        if (input.completed)
-          database
-            .prepare(
-              "DELETE FROM reminder_notifications WHERE target_type = 'temporaryItem' AND target_id = ?"
-            )
-            .run(input.id)
-      })
-      transaction()
+      // 完成事项时保留已触发的提醒记录，避免取消完成后重复补发同一条提醒。
+      database
+        .prepare('UPDATE temporary_items SET completed_at = ?, updated_at = ? WHERE id = ?')
+        .run(input.completed ? timestamp : null, timestamp, input.id)
       const item = getItem(input.id)
       return item ? { ok: true, data: item } : failure('INTERNAL', '事项更新后无法读取。')
     },
