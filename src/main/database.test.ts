@@ -162,6 +162,73 @@ describe('本机 SQLite 持久化', () => {
     upgraded.close()
   })
 
+  it('v1 库中同一事项存在多条提醒记录时升级仍能完成', () => {
+    directory = mkdtempSync(join(tmpdir(), 'taskhelper-migration-duplicate-'))
+    const filename = join(directory, 'taskhelper.sqlite')
+    const legacy = new Database(filename)
+    legacy.pragma('foreign_keys = ON')
+    legacy.exec(`
+      CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
+      INSERT INTO schema_migrations (version, applied_at) VALUES (1, '2026-10-27T00:00:00.000Z');
+      CREATE TABLE groups (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      CREATE TABLE temporary_items (
+        id TEXT PRIMARY KEY,
+        group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE RESTRICT,
+        title TEXT NOT NULL, due_at TEXT NOT NULL, reminder_at TEXT, completed_at TEXT,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      CREATE TABLE reminder_notifications (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL REFERENCES temporary_items(id) ON DELETE CASCADE,
+        triggered_at TEXT NOT NULL
+      );
+      CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    `)
+    legacy
+      .prepare('INSERT INTO groups (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('legacy-group', '既有分组', '2026-10-27T08:00:00.000Z', '2026-10-27T08:00:00.000Z')
+    legacy
+      .prepare(
+        `INSERT INTO temporary_items
+        (id, group_id, title, due_at, reminder_at, completed_at, created_at, updated_at)
+        VALUES (?, ?, ?, ?, NULL, NULL, ?, ?)`
+      )
+      .run(
+        'legacy-item',
+        'legacy-group',
+        '既有临时事项',
+        '2026-10-30T09:00:00.000Z',
+        '2026-10-27T09:00:00.000Z',
+        '2026-10-27T09:00:00.000Z'
+      )
+    legacy
+      .prepare('INSERT INTO reminder_notifications (id, item_id, triggered_at) VALUES (?, ?, ?)')
+      .run('legacy-notice-1', 'legacy-item', '2026-10-30T08:00:00.000Z')
+    legacy
+      .prepare('INSERT INTO reminder_notifications (id, item_id, triggered_at) VALUES (?, ?, ?)')
+      .run('legacy-notice-2', 'legacy-item', '2026-10-30T09:00:00.000Z')
+    legacy.close()
+
+    const upgraded = createAppDatabase(filename)
+
+    const notices = upgraded
+      .prepare(
+        'SELECT id, target_type, target_id, triggered_at FROM reminder_notifications ORDER BY id'
+      )
+      .all()
+    expect(notices).toEqual([
+      {
+        id: 'legacy-notice-1',
+        target_type: 'temporaryItem',
+        target_id: 'legacy-item',
+        triggered_at: '2026-10-30T08:00:00.000Z'
+      }
+    ])
+    upgraded.close()
+  })
+
   it('创建链接资料表并在删除所属附件任务时级联清理', () => {
     directory = mkdtempSync(join(tmpdir(), 'taskhelper-task-links-migration-'))
     const database = createAppDatabase(join(directory, 'taskhelper.sqlite'))

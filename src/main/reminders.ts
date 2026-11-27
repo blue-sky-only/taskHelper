@@ -52,7 +52,8 @@ const reminderTargetsSql = `
   FROM attachment_subtasks s
   JOIN attachment_tasks t ON t.id = s.task_id
   JOIN groups g ON g.id = t.group_id
-  WHERE s.completed_at IS NULL AND t.archived_at IS NULL AND s.reminder_at IS NOT NULL
+  WHERE s.completed_at IS NULL AND t.completed_at IS NULL
+    AND t.archived_at IS NULL AND s.reminder_at IS NOT NULL
 `
 
 function toNotification(row: NoticeRow): ReminderNotification {

@@ -161,22 +161,10 @@ export function createAttachmentSubtaskService(
       const subtask = getSubtask(input.id)
       if (!subtask) return failure('NOT_FOUND', '找不到这个子任务。')
       if (!editableTask(subtask.taskId)) return failure('NOT_READY', '请先恢复已归档的附件任务。')
-      database.transaction(() => {
-        database
-          .prepare('UPDATE attachment_subtasks SET completed_at = ?, updated_at = ? WHERE id = ?')
-          .run(
-            input.completed ? new Date().toISOString() : null,
-            new Date().toISOString(),
-            input.id
-          )
-        if (input.completed) {
-          database
-            .prepare(
-              "DELETE FROM reminder_notifications WHERE target_type = 'subtask' AND target_id = ?"
-            )
-            .run(input.id)
-        }
-      })()
+      // 完成子任务时保留已触发的提醒记录，避免取消完成后重复补发同一条提醒。
+      database
+        .prepare('UPDATE attachment_subtasks SET completed_at = ?, updated_at = ? WHERE id = ?')
+        .run(input.completed ? new Date().toISOString() : null, new Date().toISOString(), input.id)
       const updated = getSubtask(input.id)
       return updated
         ? { ok: true, data: updated }

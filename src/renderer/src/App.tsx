@@ -20,6 +20,7 @@ import type {
   TemporaryItem
 } from '../../shared/api'
 import { getCountdownDateState } from '../../shared/countdown-date'
+import { localDateTimeToIso } from '../../shared/local-date-time'
 import FocusPage from './FocusPage'
 import HabitsPage from './HabitsPage'
 import WorkspaceScrollbar from './WorkspaceScrollbar'
@@ -109,6 +110,31 @@ function localDateTime(value: string): string {
   const date = new Date(value)
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
   return local.toISOString().slice(0, 16)
+}
+
+/**
+ * 解析表单中的截止时间与提醒时间。
+ * 输入框只校验文本形状，2 月 30 日这类不存在的日期会被悄悄顺延到下个月，
+ * 格式非法时转换还会抛出异常，这里统一校验并给出中文提示。
+ */
+function readFormTimes(
+  dueValue: string,
+  reminderValue: string,
+  reminderEnabled: boolean,
+  setError: (message: string) => void
+): { dueAt: string; reminderAt: string | null } | null {
+  const dueAt = localDateTimeToIso(dueValue)
+  if (!dueAt) {
+    setError('请填写有效的截止时间。')
+    return null
+  }
+  if (!reminderEnabled || !reminderValue) return { dueAt, reminderAt: null }
+  const reminderAt = localDateTimeToIso(reminderValue)
+  if (!reminderAt) {
+    setError('请填写有效的提醒时间。')
+    return null
+  }
+  return { dueAt, reminderAt }
 }
 
 function attachmentTaskTitle(fileName: string): string {
@@ -321,6 +347,15 @@ function App(): React.JSX.Element {
   const lastScrolledItemId = useRef<string | null>(null)
   const lastScrolledSubtaskId = useRef<string | null>(null)
   const lastScrolledArchiveTaskId = useRef<string | null>(null)
+  // 各类列表的请求序号，用于丢弃迟到的旧响应。
+  const itemsRequestId = useRef(0)
+  const attachmentTasksRequestId = useRef(0)
+  const attachmentDetailsRequestId = useRef(0)
+  const calendarRequestId = useRef(0)
+  // 保存操作在 await 之后需要判断当前分组是否已经改变，这里保存最新分组。
+  const selectedGroupIdRef = useRef(selectedGroupId)
+  // 打开编辑弹窗需要先读取标签与象限，用请求序号保证只有最后一次打开生效。
+  const dialogRequestId = useRef(0)
   // 当前分组的未完成数量按已加载的事项与附件任务实时计算，其余分组使用数据库给出的数量。
   const groupsWithCount = useMemo(() => {
     if (!selectedGroupId) return groups
@@ -337,16 +372,23 @@ function App(): React.JSX.Element {
   const calendarTooltip = focusedCalendarTooltip ?? hoveredCalendarTooltip
 
   useEffect(() => {
+    const current = Date.now()
     const nextDueAt = [...items, ...attachmentTasks, ...subtasks]
       .filter((task) => !task.completedAt)
       .map((task) => Date.parse(task.dueAt))
-      .filter((dueAt) => Number.isFinite(dueAt) && dueAt >= now)
+      .filter((dueAt) => Number.isFinite(dueAt) && dueAt >= current)
       .sort((left, right) => left - right)[0]
-    if (nextDueAt === undefined) return
+
+    // 除了最近的截止时间，还要在本地时间跨过零点时醒来，
+    // 否则没有待办时时钟会停住，倒数日无法翻到新的一天。
+    const nextMidnight = new Date(current)
+    nextMidnight.setHours(24, 0, 0, 0)
+    const wakeAt = Math.min(nextDueAt ?? Number.POSITIVE_INFINITY, nextMidnight.getTime())
+    if (!Number.isFinite(wakeAt)) return
 
     const timeout = window.setTimeout(
       () => setNow(Date.now()),
-      Math.min(nextDueAt - now + 1, 2_147_483_647)
+      Math.min(Math.max(wakeAt - current + 1, 1), 2_147_483_647)
     )
     return () => window.clearTimeout(timeout)
   }, [attachmentTasks, items, now, subtasks])
@@ -375,6 +417,10 @@ function App(): React.JSX.Element {
     },
     []
   )
+
+  useEffect(() => {
+    selectedGroupIdRef.current = selectedGroupId
+  }, [selectedGroupId])
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme
@@ -473,7 +519,11 @@ function App(): React.JSX.Element {
 
   const loadItems = useCallback(
     async (groupId: string) => {
+      // 记录本次请求序号，只有最后一次请求的结果可以写入状态，
+      // 避免快速切换分组时迟到的旧响应覆盖新分组的内容。
+      const requestId = ++itemsRequestId.current
       const result = await api.temporaryItems.list({ groupId })
+      if (requestId !== itemsRequestId.current) return
       if (!result.ok) {
         setError(result.error.message)
         return
@@ -484,6 +534,7 @@ function App(): React.JSX.Element {
           api.tags.listForTarget({ targetType: 'temporaryItem', targetId: item.id })
         )
       )
+      if (requestId !== itemsRequestId.current) return
       setTemporaryItemTags((current) => ({
         ...current,
         ...Object.fromEntries(
@@ -499,7 +550,9 @@ function App(): React.JSX.Element {
 
   const loadAttachmentTasks = useCallback(
     async (groupId: string) => {
+      const requestId = ++attachmentTasksRequestId.current
       const result = await api.attachmentTasks.list({ groupId })
+      if (requestId !== attachmentTasksRequestId.current) return
       if (!result.ok) {
         setError(result.error.message)
         return
@@ -509,6 +562,7 @@ function App(): React.JSX.Element {
         Promise.all(result.data.map((task) => api.tags.listForTask({ taskId: task.id }))),
         Promise.all(result.data.map((task) => api.subtasks.list({ taskId: task.id })))
       ])
+      if (requestId !== attachmentTasksRequestId.current) return
       setAttachmentTaskTags((current) => ({
         ...current,
         ...Object.fromEntries(
@@ -543,12 +597,15 @@ function App(): React.JSX.Element {
 
   const loadAttachmentDetails = useCallback(
     async (taskId: string) => {
+      // 同样用请求序号避免迟到的旧任务详情覆盖当前任务的子任务与资料。
+      const requestId = ++attachmentDetailsRequestId.current
       const [subtaskResult, fileResult, tagResult, linkResult] = await Promise.all([
         api.subtasks.list({ taskId }),
         api.files.list({ taskId }),
         api.tags.listForTask({ taskId }),
         api.taskLinks.list({ taskId })
       ])
+      if (requestId !== attachmentDetailsRequestId.current) return
       if (subtaskResult.ok) setSubtasks(subtaskResult.data)
       else setError(subtaskResult.error.message)
       if (fileResult.ok) {
@@ -561,6 +618,7 @@ function App(): React.JSX.Element {
               return preview.ok ? ([attachment.id, preview.data.dataUrl] as const) : null
             })
         )
+        if (requestId !== attachmentDetailsRequestId.current) return
         setImagePreviews(Object.fromEntries(previews.filter((entry) => entry !== null)))
       } else setError(fileResult.error.message)
       if (tagResult.ok)
@@ -574,6 +632,7 @@ function App(): React.JSX.Element {
             api.tags.listForTarget({ targetType: 'subtask', targetId: subtask.id })
           )
         )
+        if (requestId !== attachmentDetailsRequestId.current) return
         setSubtaskTags((current) => ({
           ...current,
           ...Object.fromEntries(
@@ -627,7 +686,10 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     if (view !== 'calendar') return
+    // 连续翻月时只接受最后一次请求的结果，避免条目渲染到错误的日期格。
+    const requestId = ++calendarRequestId.current
     void api.calendar.list(getCalendarRange(calendarDate, calendarMode)).then((result) => {
+      if (requestId !== calendarRequestId.current) return
       if (result.ok) setCalendarEntries(result.data)
       else setError(result.error.message)
     })
@@ -741,22 +803,33 @@ function App(): React.JSX.Element {
 
   async function saveItemsOrder(next: TemporaryItem[]): Promise<void> {
     if (!selectedGroupId) return
+    const groupId = selectedGroupId
     const result = await api.temporaryItems.reorder({
-      groupId: selectedGroupId,
+      groupId,
       orderedIds: next.map(({ id }) => id)
     })
-    if (result.ok) setItems(next)
-    else setError(result.error.message)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    // 保存期间可能已经切换分组，旧分组的数据不应写回当前列表。
+    if (selectedGroupIdRef.current !== groupId) return
+    setItems(next)
   }
 
   async function saveAttachmentTasksOrder(next: AttachmentTask[]): Promise<void> {
     if (!selectedGroupId) return
+    const groupId = selectedGroupId
     const result = await api.attachmentTasks.reorder({
-      groupId: selectedGroupId,
+      groupId,
       orderedIds: next.map(({ id }) => id)
     })
-    if (result.ok) setAttachmentTasks(next)
-    else setError(result.error.message)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    if (selectedGroupIdRef.current !== groupId) return
+    setAttachmentTasks(next)
   }
 
   function startReorderDrag(event: React.DragEvent, type: string, id: string): void {
@@ -823,6 +896,7 @@ function App(): React.JSX.Element {
   }
 
   async function openItemDialog(item?: TemporaryItem): Promise<void> {
+    const requestId = ++dialogRequestId.current
     setReminderEnabled(Boolean(item?.reminderAt))
     setSelectedTagIds([])
     setDialogQuadrant('')
@@ -831,12 +905,16 @@ function App(): React.JSX.Element {
         api.tags.listForTarget({ targetType: 'temporaryItem', targetId: item.id }),
         api.quadrants.list({ groupId: item.groupId, targetType: 'temporaryItem' })
       ])
+      if (requestId !== dialogRequestId.current) return
       if (tagResult.ok) setSelectedTagIds(tagResult.data.map(({ id }) => id))
       else setError(tagResult.error.message)
       if (quadrantResult.ok)
-        setDialogQuadrant(quadrantResult.data.find(({ id }) => id === item.id)?.quadrant ?? '')
+        setDialogQuadrant(
+          quadrantResult.data.find((entry) => entry.id === item.id)?.quadrant ?? ''
+        )
       else setError(quadrantResult.error.message)
     }
+    if (requestId !== dialogRequestId.current) return
     setDialog({ kind: 'item', item })
   }
 
@@ -994,6 +1072,7 @@ function App(): React.JSX.Element {
   async function saveItem(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     if (!selectedGroup) return
+    const targetGroupId = selectedGroup.id
     const form = new FormData(event.currentTarget)
     const title = String(form.get('title') ?? '').trim()
     const dueValue = String(form.get('dueAt') ?? '')
@@ -1002,10 +1081,11 @@ function App(): React.JSX.Element {
       setError('请填写事项名称和截止日期、时间。')
       return
     }
+    const times = readFormTimes(dueValue, reminderValue, reminderEnabled, setError)
+    if (!times) return
     const input = {
       title,
-      dueAt: new Date(dueValue).toISOString(),
-      reminderAt: reminderEnabled && reminderValue ? new Date(reminderValue).toISOString() : null
+      ...times
     }
     const result =
       dialog?.kind === 'item' && dialog.item
@@ -1033,11 +1113,13 @@ function App(): React.JSX.Element {
     if (!quadrantResult.ok) saveError = quadrantResult.error.message
     if (!tagsResult.ok) saveError = tagsResult.error.message
     else setTemporaryItemTags((current) => ({ ...current, [result.data.id]: tagsResult.data }))
-    setItems((current) =>
-      dialog?.kind === 'item' && dialog.item
+    setItems((current) => {
+      // 新建时如果已经切换分组，不把新事项追加到当前列表。
+      if (selectedGroupIdRef.current !== targetGroupId) return current
+      return dialog?.kind === 'item' && dialog.item
         ? current.map((item) => (item.id === result.data.id ? result.data : item))
         : [...current, result.data]
-    )
+    })
     setError(saveError)
     setDialog(null)
   }
@@ -1052,6 +1134,8 @@ function App(): React.JSX.Element {
       setError('请先填写事项名称、截止日期和已启用的提醒时间。')
       return
     }
+    const times = readFormTimes(dueValue, reminderValue, reminderEnabled, setError)
+    if (!times) return
     setError('')
     setAttachmentRootUnavailable(false)
     setDialog({
@@ -1059,8 +1143,7 @@ function App(): React.JSX.Element {
       item: dialog.item,
       input: {
         title,
-        dueAt: new Date(dueValue).toISOString(),
-        reminderAt: reminderEnabled ? new Date(reminderValue).toISOString() : null,
+        ...times,
         tagIds: selectedTagIds,
         quadrant: dialogQuadrant || null
       }
@@ -1180,11 +1263,13 @@ function App(): React.JSX.Element {
   }
 
   async function editAttachmentTask(task: AttachmentTask): Promise<void> {
+    const requestId = ++dialogRequestId.current
     const [allTags, taskTags, quadrantResult] = await Promise.all([
       api.tags.list(),
       api.tags.listForTask({ taskId: task.id }),
       api.quadrants.list({ groupId: task.groupId, targetType: 'attachmentTask' })
     ])
+    if (requestId !== dialogRequestId.current) return
     if (!allTags.ok || !taskTags.ok || !quadrantResult.ok) {
       setError(
         !allTags.ok
@@ -1309,12 +1394,13 @@ function App(): React.JSX.Element {
       setError('请填写任务名称和截止日期、时间。')
       return
     }
+    const times = readFormTimes(dueValue, reminderValue, reminderEnabled, setError)
+    if (!times) return
     const input = {
       title,
       introduction,
       content,
-      dueAt: new Date(dueValue).toISOString(),
-      reminderAt: reminderEnabled && reminderValue ? new Date(reminderValue).toISOString() : null
+      ...times
     }
     const result =
       dialog?.kind === 'attachment-task' && dialog.task
@@ -1390,10 +1476,11 @@ function App(): React.JSX.Element {
       setError('请填写子任务名称和截止日期、时间。')
       return
     }
+    const times = readFormTimes(dueValue, reminderValue, reminderEnabled, setError)
+    if (!times) return
     const input = {
       title,
-      dueAt: new Date(dueValue).toISOString(),
-      reminderAt: reminderEnabled && reminderValue ? new Date(reminderValue).toISOString() : null
+      ...times
     }
     const result = dialog.subtask
       ? await api.subtasks.update({ id: dialog.subtask.id, ...input })
@@ -1440,6 +1527,7 @@ function App(): React.JSX.Element {
     setReminderEnabled(Boolean(subtask?.reminderAt))
     setSelectedTagIds([])
     setDialogQuadrant('')
+    const requestId = ++dialogRequestId.current
     if (subtask) {
       const [allTags, taskTags, quadrantResult] = await Promise.all([
         api.tags.list(),
@@ -1449,6 +1537,7 @@ function App(): React.JSX.Element {
           targetType: 'subtask'
         })
       ])
+      if (requestId !== dialogRequestId.current) return
       if (allTags.ok) setAvailableTags(allTags.data)
       else setError(allTags.error.message)
       if (taskTags.ok) setSelectedTagIds(taskTags.data.map(({ id }) => id))
@@ -1458,9 +1547,11 @@ function App(): React.JSX.Element {
       else setError(quadrantResult.error.message)
     } else {
       const allTags = await api.tags.list()
+      if (requestId !== dialogRequestId.current) return
       if (allTags.ok) setAvailableTags(allTags.data)
       else setError(allTags.error.message)
     }
+    if (requestId !== dialogRequestId.current) return
     setDialog({ kind: 'subtask', taskId, subtask })
   }
 

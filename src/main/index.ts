@@ -57,6 +57,26 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
+  try {
+    startApplication()
+  } catch (error) {
+    // 数据库或迁移失败时给出明确提示，避免应用静默启动失败且无从排查。
+    dialog.showErrorBox(
+      'TaskHelper 无法启动',
+      `本机数据初始化失败：${describeStartupError(error)}\n请检查本机磁盘空间与文件权限后重试。`
+    )
+    app.quit()
+  }
+})
+
+function describeStartupError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.includes('UNIQUE constraint failed')
+    ? '本机数据中存在重复记录，无法完成数据升级。'
+    : message
+}
+
+function startApplication(): void {
   setDevelopmentDockIcon(process.platform, is.dev, app.dock, nativeImage.createFromPath(icon))
   if (is.dev) {
     void import('electron-debug').then(({ default: electronDebug }) => electronDebug())
@@ -117,7 +137,7 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
-})
+}
 
 app.on('will-quit', () => {
   reminderScheduler?.stop()

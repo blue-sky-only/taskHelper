@@ -75,6 +75,16 @@ function isImageFile(fileName: string): boolean {
   return /\.(avif|bmp|gif|heic|jpe?g|png|svg|tif?f|webp)$/i.test(fileName)
 }
 
+/** 把文件系统错误转换成可展示给用户的中文说明。 */
+function describeFileError(error: unknown): string {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code
+  if (code === 'EACCES' || code === 'EPERM') return '没有删除该文件的权限。'
+  if (code === 'EBUSY') return '该文件正在被其他程序使用。'
+  if (code === 'EISDIR') return '该路径不是普通文件。'
+  if (code === 'ENOENT') return '该文件已不存在。'
+  return '请确认文件未被占用且所在目录可写。'
+}
+
 function imageMimeType(fileName: string): string | undefined {
   const extension = extname(fileName).toLowerCase()
   const mimeTypes: Record<string, string> = {
@@ -214,10 +224,10 @@ export function createAttachmentStorageService(
         .get(input.id) as (AttachmentRow & { folder_path: string }) | undefined
       if (!row) return failure('NOT_FOUND', '找不到这个资料文件。')
       if (isAbsolute(row.relative_path)) return failure('VALIDATION', '资料文件路径无效。')
-      const root = rootPath()
+      // 任务文件夹在创建时确定，重新选择资料目录不会移动它，因此按任务目录校验即可。
       const candidatePath = join(row.folder_path, row.relative_path)
       if (!isInsideDirectory(row.folder_path, candidatePath))
-        return failure('VALIDATION', '资料文件路径超出了附件根目录。')
+        return failure('VALIDATION', '资料文件路径超出了任务文件夹。')
       try {
         const [resolvedFolder, absolutePath] = await Promise.all([
           realpath(row.folder_path),
@@ -225,11 +235,6 @@ export function createAttachmentStorageService(
         ])
         if (!isInsideDirectory(resolvedFolder, absolutePath))
           return failure('VALIDATION', '资料文件路径超出了任务文件夹。')
-        if (root) {
-          const resolvedRoot = await realpath(root)
-          if (!isInsideDirectory(resolvedRoot, absolutePath))
-            return failure('VALIDATION', '资料文件路径超出了附件根目录。')
-        }
         if (!(await stat(absolutePath)).isFile())
           return failure('NOT_FOUND', '找不到这个资料文件。')
         return { ok: true, data: { ...toAttachment(row), absolutePath } }
@@ -250,9 +255,12 @@ export function createAttachmentStorageService(
       if (attachment.ok) {
         try {
           await rm(attachment.data.absolutePath)
-        } catch {
-          // 删除资料索引是用户的明确操作；即使副本已不可访问，也继续清理索引。
+        } catch (error) {
+          // 副本删除失败时保留索引，避免磁盘副本变成界面再也无法回收的孤儿文件。
+          return failure('INTERNAL', `无法删除资料副本：${describeFileError(error)}`)
         }
+      } else if (attachment.error.code !== 'NOT_FOUND') {
+        return attachment
       }
       database.prepare('DELETE FROM attachments WHERE id = ?').run(row.id)
       return { ok: true, data: { taskId: row.task_id } }

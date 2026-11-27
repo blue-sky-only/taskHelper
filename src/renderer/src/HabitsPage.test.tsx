@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Habit, HabitStats, TaskHelperApi } from '../../shared/api'
@@ -203,5 +203,37 @@ describe('习惯打卡页面', () => {
     fireEvent.dragOver(cards[1], { dataTransfer })
     fireEvent.drop(cards[1], { dataTransfer })
     await waitFor(() => expect(api.habits.reorder).toHaveBeenCalledWith({ orderedIds: ['habit-2', 'habit-1'] }))
+  })
+
+  it('跨过午夜后今天标记随之更新', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-24T23:59:00'))
+    try {
+      const api = makeApi()
+      const { container } = render(<HabitsPage api={api} />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      const todayCell = (): HTMLElement | null =>
+        container.querySelector<HTMLElement>('.habit-week-day.today')
+      expect(todayCell()).toBeTruthy()
+      expect(todayCell()?.querySelector('strong')?.textContent).toBe('24')
+      expect(
+        container.querySelector('.habit-week-day.selected')?.querySelector('strong')?.textContent
+      ).toBe('24')
+
+      vi.setSystemTime(new Date('2026-12-25T00:01:00'))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+      })
+
+      expect(todayCell()?.querySelector('strong')?.textContent).toBe('25')
+      expect(
+        container.querySelector('.habit-week-day.selected')?.querySelector('strong')?.textContent
+      ).toBe('25')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

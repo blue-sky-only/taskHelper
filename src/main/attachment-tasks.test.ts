@@ -165,6 +165,55 @@ describe('附件任务与一层子任务', () => {
     database.close()
   })
 
+  it('恢复附件任务时按所属分组追加排序，不受其它分组的排序值影响', () => {
+    const { database, groupId } = fixture()
+    const tasks = createAttachmentTaskService(database)
+    const otherGroup = createGroupService(database).create({ name: '其它' })
+    if (!otherGroup.ok) throw new Error('有效分组应创建成功')
+
+    const createTask = (id: string, targetGroupId: string, title: string): string => {
+      const created = tasks.create({
+        id,
+        groupId: targetGroupId,
+        title,
+        introduction: '',
+        content: '',
+        dueAt: '2026-11-03T10:00:00.000Z',
+        reminderAt: null,
+        folderPath: join(directory!, 'tasks', id)
+      })
+      if (!created.ok) throw new Error('有效附件任务应创建成功')
+      return created.data.id
+    }
+
+    const firstId = createTask('task-a1', groupId, '分组内第一项')
+    createTask('task-a2', groupId, '分组内第二项')
+    for (let index = 0; index < 5; index += 1)
+      createTask(`task-b${index}`, otherGroup.data.id, `其它分组${index}`)
+
+    tasks.setCompleted({ id: firstId, completed: true })
+    expect(tasks.archive({ id: firstId }).ok).toBe(true)
+
+    // 归档后本分组剩余任务的最大排序值，恢复时应追加到它的下一位。
+    const groupMaxBeforeRestore = (
+      database
+        .prepare(
+          'SELECT MAX(sort_order) AS value FROM attachment_tasks WHERE group_id = ? AND archived_at IS NULL'
+        )
+        .get(groupId) as { value: number }
+    ).value
+
+    expect(tasks.restore({ id: firstId }).ok).toBe(true)
+
+    const restoredOrder = (
+      database.prepare('SELECT sort_order FROM attachment_tasks WHERE id = ?').get(firstId) as {
+        sort_order: number
+      }
+    ).sort_order
+    expect(restoredOrder).toBe(groupMaxBeforeRestore + 1)
+    database.close()
+  })
+
   it('子任务只能归属有效附件任务并可独立编辑、完成和删除', () => {
     const { database, groupId, folderPath } = fixture()
     const tasks = createAttachmentTaskService(database)
