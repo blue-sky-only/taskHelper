@@ -166,7 +166,7 @@ describe('附件任务与一层子任务', () => {
   })
 
   it('恢复附件任务时按所属分组追加排序，不受其它分组的排序值影响', () => {
-    const { database, groupId, folderPath } = fixture()
+    const { database, groupId } = fixture()
     const tasks = createAttachmentTaskService(database)
     const otherGroup = createGroupService(database).create({ name: '其它' })
     if (!otherGroup.ok) throw new Error('有效分组应创建成功')

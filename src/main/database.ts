@@ -133,7 +133,14 @@ export function createAppDatabase(filename: string): Database.Database {
         );
 
         INSERT INTO reminder_notifications (id, target_type, target_id, triggered_at)
-          SELECT id, 'temporaryItem', item_id, triggered_at FROM reminder_notifications_v2;
+          SELECT n.id, 'temporaryItem', n.item_id, n.triggered_at
+          FROM reminder_notifications_v2 n
+          WHERE n.id = (
+            SELECT v.id FROM reminder_notifications_v2 v
+            WHERE v.item_id = n.item_id
+            ORDER BY v.triggered_at, v.id
+            LIMIT 1
+          );
 
         DROP TABLE reminder_notifications_v2;
         CREATE INDEX reminder_notifications_target_idx
