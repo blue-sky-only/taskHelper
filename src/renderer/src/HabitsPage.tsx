@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Habit, HabitCheckIn, HabitColor, HabitIcon, HabitInput, HabitStats, HabitTimeSlot, TaskHelperApi } from '../../shared/api'
 import { Icon } from './components/Icon'
 
@@ -44,7 +44,9 @@ function defaultInput(): HabitInput {
 }
 
 export default function HabitsPage({ api }: Props): React.JSX.Element {
-  const today = useMemo(() => new Date(), [])
+  // 今天需要随日期推进刷新，跨过午夜后今天标记与可打卡状态都要跟着更新。
+  const [today, setToday] = useState(() => new Date())
+  const previousTodayKey = useRef(dayKey(today))
   const [selectedDate, setSelectedDate] = useState(() => new Date())
   const [habits, setHabits] = useState<Habit[]>([])
   const [checkIns, setCheckIns] = useState<HabitCheckIn[]>([])
@@ -81,6 +83,27 @@ export default function HabitsPage({ api }: Props): React.JSX.Element {
   useEffect(() => {
     void Promise.resolve().then(() => refresh())
   }, [refresh])
+
+  useEffect(() => {
+    // 在本地时间跨过零点时推进今天，避免打开页面后跨夜仍停留在昨天。
+    const current = Date.now()
+    const nextMidnight = new Date(current)
+    nextMidnight.setHours(24, 0, 0, 0)
+    const timeout = window.setTimeout(
+      () => setToday(new Date()),
+      Math.min(Math.max(nextMidnight.getTime() - current + 1, 1), 2_147_483_647)
+    )
+    return () => window.clearTimeout(timeout)
+  }, [today])
+
+  useEffect(() => {
+    const previousKey = previousTodayKey.current
+    const nextKey = dayKey(today)
+    previousTodayKey.current = nextKey
+    if (previousKey === nextKey) return
+    // 选中日期一直停在今天时，跨过午夜后跟随到新的今天；用户自己选过其它日期则保持不变。
+    setSelectedDate((current) => (dayKey(current) === previousKey ? new Date() : current))
+  }, [today])
 
   useEffect(() => {
     if (!selectedHabit) {
