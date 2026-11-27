@@ -426,6 +426,48 @@ describe('TaskHelper 主界面', () => {
     expect(await screen.findByText('生日')).toBeTruthy()
   })
 
+  it('快速切换分组时只展示最后选中分组的事项', async () => {
+    const user = userEvent.setup()
+    const { api, item, group } = makeApi()
+    const secondGroup: Group = {
+      id: 'group-2',
+      name: '生活',
+      createdAt: group.createdAt,
+      updatedAt: group.updatedAt
+    }
+    const secondItem: TemporaryItem = {
+      ...item,
+      id: 'item-2',
+      groupId: secondGroup.id,
+      title: '生活事项'
+    }
+    api.groups.listWithCounts = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        { ...group, pendingCount: 1 },
+        { ...secondGroup, pendingCount: 1 }
+      ]
+    }))
+
+    // 第一个分组的响应被延迟，第二个分组先返回，迟到的旧响应不应覆盖新状态。
+    api.temporaryItems.list = vi.fn(async ({ groupId }: { groupId: string }) => {
+      if (groupId === group.id) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        return { ok: true as const, data: [item] }
+      }
+      return { ok: true as const, data: [secondItem] }
+    })
+
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '工作' }))
+    await user.click(screen.getByRole('button', { name: '生活' }))
+
+    expect(await screen.findByText('生活事项')).toBeTruthy()
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    expect(screen.queryByText('交付报告')).toBeNull()
+    expect(screen.getByText('生活事项')).toBeTruthy()
+  })
+
   it('跨过午夜后倒数日的天数立即更新', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-24T23:59:00'))

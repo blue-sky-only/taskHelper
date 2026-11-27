@@ -347,6 +347,11 @@ function App(): React.JSX.Element {
   const lastScrolledItemId = useRef<string | null>(null)
   const lastScrolledSubtaskId = useRef<string | null>(null)
   const lastScrolledArchiveTaskId = useRef<string | null>(null)
+  // 各类列表的请求序号，用于丢弃迟到的旧响应。
+  const itemsRequestId = useRef(0)
+  const attachmentTasksRequestId = useRef(0)
+  const attachmentDetailsRequestId = useRef(0)
+  const calendarRequestId = useRef(0)
   // 当前分组的未完成数量按已加载的事项与附件任务实时计算，其余分组使用数据库给出的数量。
   const groupsWithCount = useMemo(() => {
     if (!selectedGroupId) return groups
@@ -506,7 +511,11 @@ function App(): React.JSX.Element {
 
   const loadItems = useCallback(
     async (groupId: string) => {
+      // 记录本次请求序号，只有最后一次请求的结果可以写入状态，
+      // 避免快速切换分组时迟到的旧响应覆盖新分组的内容。
+      const requestId = ++itemsRequestId.current
       const result = await api.temporaryItems.list({ groupId })
+      if (requestId !== itemsRequestId.current) return
       if (!result.ok) {
         setError(result.error.message)
         return
@@ -517,6 +526,7 @@ function App(): React.JSX.Element {
           api.tags.listForTarget({ targetType: 'temporaryItem', targetId: item.id })
         )
       )
+      if (requestId !== itemsRequestId.current) return
       setTemporaryItemTags((current) => ({
         ...current,
         ...Object.fromEntries(
@@ -532,7 +542,9 @@ function App(): React.JSX.Element {
 
   const loadAttachmentTasks = useCallback(
     async (groupId: string) => {
+      const requestId = ++attachmentTasksRequestId.current
       const result = await api.attachmentTasks.list({ groupId })
+      if (requestId !== attachmentTasksRequestId.current) return
       if (!result.ok) {
         setError(result.error.message)
         return
@@ -542,6 +554,7 @@ function App(): React.JSX.Element {
         Promise.all(result.data.map((task) => api.tags.listForTask({ taskId: task.id }))),
         Promise.all(result.data.map((task) => api.subtasks.list({ taskId: task.id })))
       ])
+      if (requestId !== attachmentTasksRequestId.current) return
       setAttachmentTaskTags((current) => ({
         ...current,
         ...Object.fromEntries(
@@ -576,12 +589,15 @@ function App(): React.JSX.Element {
 
   const loadAttachmentDetails = useCallback(
     async (taskId: string) => {
+      // 同样用请求序号避免迟到的旧任务详情覆盖当前任务的子任务与资料。
+      const requestId = ++attachmentDetailsRequestId.current
       const [subtaskResult, fileResult, tagResult, linkResult] = await Promise.all([
         api.subtasks.list({ taskId }),
         api.files.list({ taskId }),
         api.tags.listForTask({ taskId }),
         api.taskLinks.list({ taskId })
       ])
+      if (requestId !== attachmentDetailsRequestId.current) return
       if (subtaskResult.ok) setSubtasks(subtaskResult.data)
       else setError(subtaskResult.error.message)
       if (fileResult.ok) {
@@ -594,6 +610,7 @@ function App(): React.JSX.Element {
               return preview.ok ? ([attachment.id, preview.data.dataUrl] as const) : null
             })
         )
+        if (requestId !== attachmentDetailsRequestId.current) return
         setImagePreviews(Object.fromEntries(previews.filter((entry) => entry !== null)))
       } else setError(fileResult.error.message)
       if (tagResult.ok)
@@ -607,6 +624,7 @@ function App(): React.JSX.Element {
             api.tags.listForTarget({ targetType: 'subtask', targetId: subtask.id })
           )
         )
+        if (requestId !== attachmentDetailsRequestId.current) return
         setSubtaskTags((current) => ({
           ...current,
           ...Object.fromEntries(
@@ -660,7 +678,10 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     if (view !== 'calendar') return
+    // 连续翻月时只接受最后一次请求的结果，避免条目渲染到错误的日期格。
+    const requestId = ++calendarRequestId.current
     void api.calendar.list(getCalendarRange(calendarDate, calendarMode)).then((result) => {
+      if (requestId !== calendarRequestId.current) return
       if (result.ok) setCalendarEntries(result.data)
       else setError(result.error.message)
     })
