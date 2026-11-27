@@ -426,6 +426,123 @@ describe('TaskHelper 主界面', () => {
     expect(await screen.findByText('生日')).toBeTruthy()
   })
 
+  it('排序保存期间切换分组不会把旧分组的事项写回', async () => {
+    const user = userEvent.setup()
+    const { api, item, group } = makeApi()
+    const secondGroup: Group = {
+      id: 'group-2',
+      name: '生活',
+      createdAt: group.createdAt,
+      updatedAt: group.updatedAt
+    }
+    const secondItem: TemporaryItem = {
+      ...item,
+      id: 'item-2',
+      groupId: secondGroup.id,
+      title: '生活事项'
+    }
+    const secondGroupItem: TemporaryItem = {
+      ...item,
+      id: 'item-3',
+      groupId: group.id,
+      title: '第二项工作'
+    }
+    api.groups.listWithCounts = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        { ...group, pendingCount: 2 },
+        { ...secondGroup, pendingCount: 1 }
+      ]
+    }))
+    api.temporaryItems.list = vi.fn(async ({ groupId }: { groupId: string }) => ({
+      ok: true as const,
+      data: groupId === group.id ? [item, secondGroupItem] : [secondItem]
+    }))
+    // 排序请求挂起，等待期间切换分组。
+    let releaseReorder: (() => void) | undefined
+    api.temporaryItems.reorder = vi.fn(async () => {
+      await new Promise<void>((resolve) => {
+        releaseReorder = resolve
+      })
+      return { ok: true as const, data: undefined }
+    })
+
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '工作' }))
+    const list = within(await screen.findByRole('region', { name: '临时清单' }))
+    const handle = await list.findByRole('button', { name: '拖动事项：交付报告' })
+    const row = list.getAllByRole('listitem')[1]
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 100, 300, 60))
+    const drag = makeTaskDrag()
+
+    drag('dragstart', handle)
+    drag('dragover', row, 150)
+    drag('drop', row, 150)
+
+    await waitFor(() => expect(api.temporaryItems.reorder).toHaveBeenCalled())
+    await user.click(screen.getByRole('button', { name: '生活' }))
+    await screen.findByText('生活事项')
+    releaseReorder?.()
+
+    await waitFor(() => expect(api.temporaryItems.reorder).toHaveBeenCalled())
+    // 旧分组的事项不应被写回当前分组。
+    expect(screen.queryByText('交付报告')).toBeNull()
+    expect(screen.getByText('生活事项')).toBeTruthy()
+  })
+
+  it('提交新事项后切换分组不会把新事项追加到别的分组', async () => {
+    const user = userEvent.setup()
+    const { api, item, group } = makeApi()
+    const secondGroup: Group = {
+      id: 'group-2',
+      name: '生活',
+      createdAt: group.createdAt,
+      updatedAt: group.updatedAt
+    }
+    const secondItem: TemporaryItem = {
+      ...item,
+      id: 'item-2',
+      groupId: secondGroup.id,
+      title: '生活事项'
+    }
+    api.groups.listWithCounts = vi.fn(async () => ({
+      ok: true as const,
+      data: [
+        { ...group, pendingCount: 1 },
+        { ...secondGroup, pendingCount: 1 }
+      ]
+    }))
+    api.temporaryItems.list = vi.fn(async ({ groupId }: { groupId: string }) => ({
+      ok: true as const,
+      data: groupId === group.id ? [item] : [secondItem]
+    }))
+    const createdItem: TemporaryItem = { ...item, id: 'item-new', title: '新事项' }
+    let releaseCreate: (() => void) | undefined
+    api.temporaryItems.create = vi.fn(async () => {
+      await new Promise<void>((resolve) => {
+        releaseCreate = resolve
+      })
+      return { ok: true as const, data: createdItem }
+    })
+
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '工作' }))
+    await user.click(await screen.findByRole('button', { name: '＋ 添加事项' }))
+    const dialog = await screen.findByRole('dialog', { name: '添加事项' })
+    await user.type(within(dialog).getByLabelText('事项名称'), '新事项')
+    await user.type(within(dialog).getByLabelText('截止日期和时间'), '2026-10-30T09:00')
+    await user.click(within(dialog).getByRole('button', { name: '保存事项' }))
+
+    await waitFor(() => expect(api.temporaryItems.create).toHaveBeenCalled())
+    await user.click(screen.getByRole('button', { name: '生活' }))
+    await screen.findByText('生活事项')
+    releaseCreate?.()
+
+    await waitFor(() => expect(api.temporaryItems.create).toHaveBeenCalled())
+    expect(screen.queryByText('新事项')).toBeNull()
+    expect(screen.getByText('生活事项')).toBeTruthy()
+  })
+
   it('快速切换分组时只展示最后选中分组的事项', async () => {
     const user = userEvent.setup()
     const { api, item, group } = makeApi()
@@ -678,7 +795,8 @@ describe('TaskHelper 主界面', () => {
     expect(api.temporaryItems.create).not.toHaveBeenCalled()
   })
 
-  it('临时事项可保存四象限和自定义分类标签', async () => {    const user = userEvent.setup()
+  it('临时事项可保存四象限和自定义分类标签', async () => {
+    const user = userEvent.setup()
     const { api, tag } = makeApi()
     api.tags.list = vi.fn(async () => ({ ok: true as const, data: [tag] }))
     render(<App />)

@@ -352,6 +352,8 @@ function App(): React.JSX.Element {
   const attachmentTasksRequestId = useRef(0)
   const attachmentDetailsRequestId = useRef(0)
   const calendarRequestId = useRef(0)
+  // 保存操作在 await 之后需要判断当前分组是否已经改变，这里保存最新分组。
+  const selectedGroupIdRef = useRef(selectedGroupId)
   // 当前分组的未完成数量按已加载的事项与附件任务实时计算，其余分组使用数据库给出的数量。
   const groupsWithCount = useMemo(() => {
     if (!selectedGroupId) return groups
@@ -413,6 +415,10 @@ function App(): React.JSX.Element {
     },
     []
   )
+
+  useEffect(() => {
+    selectedGroupIdRef.current = selectedGroupId
+  }, [selectedGroupId])
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme
@@ -795,22 +801,33 @@ function App(): React.JSX.Element {
 
   async function saveItemsOrder(next: TemporaryItem[]): Promise<void> {
     if (!selectedGroupId) return
+    const groupId = selectedGroupId
     const result = await api.temporaryItems.reorder({
-      groupId: selectedGroupId,
+      groupId,
       orderedIds: next.map(({ id }) => id)
     })
-    if (result.ok) setItems(next)
-    else setError(result.error.message)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    // 保存期间可能已经切换分组，旧分组的数据不应写回当前列表。
+    if (selectedGroupIdRef.current !== groupId) return
+    setItems(next)
   }
 
   async function saveAttachmentTasksOrder(next: AttachmentTask[]): Promise<void> {
     if (!selectedGroupId) return
+    const groupId = selectedGroupId
     const result = await api.attachmentTasks.reorder({
-      groupId: selectedGroupId,
+      groupId,
       orderedIds: next.map(({ id }) => id)
     })
-    if (result.ok) setAttachmentTasks(next)
-    else setError(result.error.message)
+    if (!result.ok) {
+      setError(result.error.message)
+      return
+    }
+    if (selectedGroupIdRef.current !== groupId) return
+    setAttachmentTasks(next)
   }
 
   function startReorderDrag(event: React.DragEvent, type: string, id: string): void {
@@ -1048,6 +1065,7 @@ function App(): React.JSX.Element {
   async function saveItem(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     if (!selectedGroup) return
+    const targetGroupId = selectedGroup.id
     const form = new FormData(event.currentTarget)
     const title = String(form.get('title') ?? '').trim()
     const dueValue = String(form.get('dueAt') ?? '')
@@ -1088,11 +1106,13 @@ function App(): React.JSX.Element {
     if (!quadrantResult.ok) saveError = quadrantResult.error.message
     if (!tagsResult.ok) saveError = tagsResult.error.message
     else setTemporaryItemTags((current) => ({ ...current, [result.data.id]: tagsResult.data }))
-    setItems((current) =>
-      dialog?.kind === 'item' && dialog.item
+    setItems((current) => {
+      // 新建时如果已经切换分组，不把新事项追加到当前列表。
+      if (selectedGroupIdRef.current !== targetGroupId) return current
+      return dialog?.kind === 'item' && dialog.item
         ? current.map((item) => (item.id === result.data.id ? result.data : item))
         : [...current, result.data]
-    )
+    })
     setError(saveError)
     setDialog(null)
   }
