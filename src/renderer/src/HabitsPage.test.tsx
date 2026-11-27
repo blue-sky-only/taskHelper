@@ -215,7 +215,8 @@ describe('习惯打卡页面', () => {
         await vi.advanceTimersByTimeAsync(0)
       })
 
-      const todayCell = () => container.querySelector<HTMLElement>('.habit-week-day.today')
+      const todayCell = (): HTMLElement | null =>
+        container.querySelector<HTMLElement>('.habit-week-day.today')
       expect(todayCell()).toBeTruthy()
       expect(todayCell()?.querySelector('strong')?.textContent).toBe('24')
       expect(

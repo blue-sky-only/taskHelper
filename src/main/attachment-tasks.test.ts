@@ -171,7 +171,7 @@ describe('附件任务与一层子任务', () => {
     const otherGroup = createGroupService(database).create({ name: '其它' })
     if (!otherGroup.ok) throw new Error('有效分组应创建成功')
 
-    const createTask = (id: string, targetGroupId: string, title: string) => {
+    const createTask = (id: string, targetGroupId: string, title: string): string => {
       const created = tasks.create({
         id,
         groupId: targetGroupId,
