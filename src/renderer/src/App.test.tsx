@@ -289,7 +289,14 @@ function makeApi(overrides: Record<string, unknown> = {}): {
 
 afterEach(cleanup)
 
-describe('TaskHelper 主界面', () => {
+describe('时间清单 主界面', () => {
+  it('侧边栏显示应用名称“时间清单”', async () => {
+    makeApi()
+    render(<App />)
+
+    expect(await screen.findByText('时间清单')).toBeTruthy()
+  })
+
   it('可从侧边栏分组菜单打开删除确认', async () => {
     const { group } = makeApi()
     const user = userEvent.setup()
@@ -1986,7 +1993,7 @@ describe('TaskHelper 主界面', () => {
     render(<App />)
     await user.click(await screen.findByRole('button', { name: /设置/ }))
 
-    expect(screen.getByText(/提醒到期后仅显示在 TaskHelper 的“通知”列表/)).toBeTruthy()
+    expect(screen.getByText(/提醒到期后仅显示在 时间清单 的“通知”列表/)).toBeTruthy()
     expect(screen.queryByText(/系统设置.*通知/)).toBeNull()
   })
 

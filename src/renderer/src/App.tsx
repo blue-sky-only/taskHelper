@@ -20,6 +20,7 @@ import type {
   TemporaryItem
 } from '../../shared/api'
 import { getCountdownDateState } from '../../shared/countdown-date'
+import { APP_NAME } from '../../shared/app-name'
 import { localDateTimeToIso } from '../../shared/local-date-time'
 import FocusPage from './FocusPage'
 import HabitsPage from './HabitsPage'
@@ -1804,9 +1805,9 @@ function App(): React.JSX.Element {
       <aside className="sidebar" aria-label="主导航">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
-            T
+            时
           </span>
-          <span>TaskHelper</span>
+          <span>{APP_NAME}</span>
         </div>
         <div className="side-section-head">
           <span>分组</span>
@@ -3479,7 +3480,7 @@ function App(): React.JSX.Element {
             <div className="settings-row">
               <div>
                 <h2>登录时启动</h2>
-                <p>关闭窗口后，TaskHelper 仍会在后台处理提醒。</p>
+                <p>关闭窗口后，{APP_NAME} 仍会在后台处理提醒。</p>
               </div>
               <input
                 aria-label="登录时启动"
@@ -3491,7 +3492,7 @@ function App(): React.JSX.Element {
             <div className="settings-row settings-theme-row">
               <div>
                 <h2>外观</h2>
-                <p>选择 TaskHelper 的颜色显示方式。</p>
+                <p>选择 {APP_NAME} 的颜色显示方式。</p>
               </div>
               <select
                 aria-label="外观"
@@ -3518,7 +3519,7 @@ function App(): React.JSX.Element {
               </button>
             </div>
             <div className="settings-note">
-              提醒到期后仅显示在 TaskHelper 的“通知”列表中，不发送系统通知。
+              提醒到期后仅显示在 {APP_NAME} 的“通知”列表中，不发送系统通知。
             </div>
           </section>
         )}

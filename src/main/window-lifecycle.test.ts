@@ -59,7 +59,7 @@ describe('桌面窗口生命周期', () => {
     expect(closeEvent.preventDefault).toHaveBeenCalledOnce()
     expect(lifecycle.window.hide).toHaveBeenCalledOnce()
     expect(lifecycle.createTray).toHaveBeenCalledOnce()
-    expect(lifecycle.tray.setToolTip).toHaveBeenCalledWith('TaskHelper')
+    expect(lifecycle.tray.setToolTip).toHaveBeenCalledWith('时间清单')
     expect(lifecycle.window.show).toHaveBeenCalledOnce()
     expect(lifecycle.window.focus).toHaveBeenCalledOnce()
   })
@@ -69,7 +69,7 @@ describe('桌面窗口生命周期', () => {
     const firstClose = { preventDefault: vi.fn() }
     lifecycle.windowEvents.emit('close', firstClose)
 
-    expect(lifecycle.menuActions().map(({ label }) => label)).toEqual(['打开 TaskHelper', '退出 TaskHelper'])
+    expect(lifecycle.menuActions().map(({ label }) => label)).toEqual(['打开 时间清单', '退出 时间清单'])
     lifecycle.menuActions()[1].click()
     expect(lifecycle.app.quit).toHaveBeenCalledOnce()
 

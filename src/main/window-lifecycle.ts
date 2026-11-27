@@ -1,3 +1,5 @@
+import { APP_NAME } from '../shared/app-name'
+
 export interface WindowCloseEvent {
   preventDefault(): void
 }
@@ -53,11 +55,11 @@ export function registerWindowLifecycle(options: {
 
     if (tray) return
     tray = options.createTray()
-    tray.setToolTip('TaskHelper')
+    tray.setToolTip(APP_NAME)
     tray.on('double-click', openWindow)
     options.setTrayMenu(tray, [
-      { label: '打开 TaskHelper', click: openWindow },
-      { label: '退出 TaskHelper', click: () => options.app.quit() }
+      { label: `打开 ${APP_NAME}`, click: openWindow },
+      { label: `退出 ${APP_NAME}`, click: () => options.app.quit() }
     ])
   })
 }

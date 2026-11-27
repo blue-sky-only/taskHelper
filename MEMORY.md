@@ -3,6 +3,10 @@
 ## 架构决策
 
 - 桌面应用使用 Electron、TypeScript、React、Vite；构建与开发热更新采用 `electron-vite`。
+- 应用对外名称统一为“时间清单”，由 `src/shared/app-name.ts` 的 `APP_NAME` 定义；窗口标题、菜单栏应用名、托盘提示、启动失败弹窗、侧边栏品牌与设置文案共用该名称，界面文案不硬编码名称。
+- 开发模式下运行的仍是 `Electron.app`，主进程必须调用 `app.setName(APP_NAME)`，否则系统菜单栏显示“Electron”；打包后由 `electron-builder.yml` 的 `productName: 时间清单` 决定 `.app` 名称。
+- 名称改动不涉及内部标识：`appId`（com.taskhelper.app）、SQLite 文件名（taskhelper.sqlite）、npm 包名（taskhelper）、IPC 通道与 `TaskHelperApi` 类型名保持不变，避免已有本机数据迁移；构建产物的 `artifactName` 继续使用 ASCII 的 `${name}`。
+- Electron 默认按应用名推导 `userData` 目录，改名会把既有本机数据留在旧目录（表现为数据“消失”）。主进程启动时用 `app.setPath('userData', resolveUserDataPath(app.getPath('appData')))` 固定目录名为 `taskhelper`（`src/main/user-data.ts`），开发与打包共用 `~/Library/Application Support/taskhelper`，改名不会再移动数据。
 - 任务元数据与提醒状态使用 SQLite，数据库文件放在 Electron `app.getPath('userData')` 返回的目录内；主进程是数据库唯一访问方。
 - SQLite 驱动选用 `better-sqlite3`。渲染进程通过 `contextBridge` 暴露的类型化 API 与主进程通信，不直接暴露 `ipcRenderer`、Node.js 或数据库访问能力。
 - MVP 首发 macOS；Windows、附件任务和标签在后续阶段实现。

@@ -1,7 +1,7 @@
 {
   "name": "taskhelper",
   "version": "1.0.0",
-  "description": "TaskHelper 本机个人任务清单",
+  "description": "时间清单：面向个人使用的本机任务清单桌面应用",
   "main": "./out/main/index.js",
   "author": "TaskHelper",
   "scripts": {

@@ -18,6 +18,13 @@ import { createReminderScheduler } from './reminders'
 import { createInAppReminderNotifier } from './in-app-reminder-notifier'
 import { registerWindowLifecycle } from './window-lifecycle'
 import { setDevelopmentDockIcon } from './dock-icon'
+import { resolveUserDataPath } from './user-data'
+import { APP_NAME } from '../shared/app-name'
+
+// 开发模式下运行的仍是 Electron.app，需主动改写应用名，否则系统菜单栏与托盘显示 "Electron"。
+app.setName(APP_NAME)
+// Electron 默认按应用名推导数据目录，改名会让既有本机数据留在旧目录，这里固定目录名。
+app.setPath('userData', resolveUserDataPath(app.getPath('appData')))
 
 let database: ReturnType<typeof createAppDatabase> | undefined
 let reminderScheduler: ReturnType<typeof createReminderScheduler> | undefined
@@ -62,7 +69,7 @@ app.whenReady().then(() => {
   } catch (error) {
     // 数据库或迁移失败时给出明确提示，避免应用静默启动失败且无从排查。
     dialog.showErrorBox(
-      'TaskHelper 无法启动',
+      `${APP_NAME}无法启动`,
       `本机数据初始化失败：${describeStartupError(error)}\n请检查本机磁盘空间与文件权限后重试。`
     )
     app.quit()
