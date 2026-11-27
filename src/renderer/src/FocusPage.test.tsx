@@ -75,4 +75,35 @@ describe('番茄专注页面', () => {
     await waitFor(() => expect(api.focus.resume).toHaveBeenCalled())
     expect(screen.getByRole('button', { name: '结束专注' })).toBeTruthy()
   })
+
+  it('轮询刷新不会覆盖用户正在输入的专注时长', async () => {
+    const api = makeFocusApi()
+    const user = userEvent.setup()
+    render(<FocusPage api={api} />)
+    const input = (await screen.findByLabelText('专注分钟数')) as HTMLInputElement
+    await user.clear(input)
+    await user.type(input, '3')
+
+    // 等待一次轮询刷新发生，用户输入的时长不应被服务端的设置值覆盖。
+    await waitFor(() => expect(api.focus.getState).toHaveBeenCalledTimes(2), { timeout: 5000 })
+
+    expect(input.value).toBe('3')
+  })
+
+  it('保存时长时提交用户输入的数值', async () => {
+    const api = makeFocusApi()
+    const user = userEvent.setup()
+    render(<FocusPage api={api} />)
+    const input = (await screen.findByLabelText('专注分钟数')) as HTMLInputElement
+    await user.clear(input)
+    await user.type(input, '30')
+    // 先确认一次轮询刷新没有覆盖输入，再保存。
+    await waitFor(() => expect(api.focus.getState).toHaveBeenCalledTimes(2), { timeout: 5000 })
+
+    await user.click(screen.getByRole('button', { name: '保存时长' }))
+
+    await waitFor(() =>
+      expect(api.focus.setDurations).toHaveBeenCalledWith({ focusMinutes: 30, breakMinutes: 5 })
+    )
+  })
 })

@@ -17,6 +17,11 @@ function formatSessionTime(value: string): string {
     .format(new Date(value))
 }
 
+type DurationDraft = {
+  focusMinutes: string
+  breakMinutes: string
+}
+
 function targetTypeLabel(type: TaskTargetType): string {
   return type === 'temporaryItem' ? '临时事项' : type === 'attachmentTask' ? '附件任务' : '子任务'
 }
@@ -27,29 +32,41 @@ export default function FocusPage({ api }: Props): React.JSX.Element {
   const [sessions, setSessions] = useState<FocusSession[]>([])
   const [stats, setStats] = useState<FocusStats | null>(null)
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null)
-  const [focusMinutes, setFocusMinutes] = useState('25')
-  const [breakMinutes, setBreakMinutes] = useState('5')
+  // 时长输入使用独立草稿，轮询刷新只更新服务端设置，不覆盖用户正在输入的内容。
+  const [durationDraft, setDurationDraft] = useState<DurationDraft | null>(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const previousPhase = useRef<'focus' | 'break' | null>(null)
+  const refreshSequence = useRef(0)
   const selectedTarget = useMemo(
     () => targets.find(({ id }) => id === selectedTargetId) ?? null,
     [targets, selectedTargetId]
   )
+  const focusMinutes = durationDraft?.focusMinutes ?? String(snapshot?.settings.focusMinutes ?? 25)
+  const breakMinutes = durationDraft?.breakMinutes ?? String(snapshot?.settings.breakMinutes ?? 5)
+
+  function updateDuration(field: keyof DurationDraft, value: string): void {
+    setDurationDraft((current) => ({
+      focusMinutes:
+        field === 'focusMinutes' ? value : (current?.focusMinutes ?? focusMinutes),
+      breakMinutes: field === 'breakMinutes' ? value : (current?.breakMinutes ?? breakMinutes)
+    }))
+  }
 
   const refresh = useCallback(async () => {
+    const sequence = ++refreshSequence.current
     const [stateResult, targetResult, sessionResult, statsResult] = await Promise.all([
       api.focus.getState(),
       api.focus.getTargets(),
       api.focus.listSessions({}),
       api.focus.getStats({ asOfDate: localDayKey(new Date()) })
     ])
+    // 已有更新的请求在途时丢弃本次结果，避免旧快照覆盖新状态导致计时回跳。
+    if (sequence !== refreshSequence.current) return
     if (stateResult.ok) {
       if (previousPhase.current === 'focus' && !stateResult.data.active) setMessage('专注时段已结束，可以开始休息。')
       previousPhase.current = stateResult.data.active?.phase ?? null
       setSnapshot(stateResult.data)
-      setFocusMinutes(String(stateResult.data.settings.focusMinutes))
-      setBreakMinutes(String(stateResult.data.settings.breakMinutes))
     } else setError(stateResult.error.message)
     if (targetResult.ok) setTargets(targetResult.data)
     if (sessionResult.ok) setSessions(sessionResult.data)
@@ -122,6 +139,7 @@ export default function FocusPage({ api }: Props): React.JSX.Element {
       return
     }
     setSnapshot((current) => current ? { ...current, settings: result.data } : current)
+    setDurationDraft(null)
     setError('')
     setMessage('计时长度已保存。')
   }
@@ -138,8 +156,8 @@ export default function FocusPage({ api }: Props): React.JSX.Element {
           <p className="page-subtitle">专注与回顾</p>
         </div>
         <form className="focus-duration-settings" onSubmit={(event) => void saveDurations(event)}>
-          <label>专注<input aria-label="专注分钟数" type="number" min="1" max="180" value={focusMinutes} onChange={(event) => setFocusMinutes(event.target.value)} />分钟</label>
-          <label>休息<input aria-label="休息分钟数" type="number" min="1" max="60" value={breakMinutes} onChange={(event) => setBreakMinutes(event.target.value)} />分钟</label>
+          <label>专注<input aria-label="专注分钟数" type="number" min="1" max="180" value={focusMinutes} onChange={(event) => updateDuration('focusMinutes', event.target.value)} />分钟</label>
+          <label>休息<input aria-label="休息分钟数" type="number" min="1" max="60" value={breakMinutes} onChange={(event) => updateDuration('breakMinutes', event.target.value)} />分钟</label>
           <button className="quiet-button" type="submit">保存时长</button>
         </form>
       </header>
