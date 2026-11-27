@@ -38,7 +38,10 @@
 - 渲染层样式集中在 `src/renderer/src/assets/main.css`，视觉令牌集中在 `:root`；深色模式通过 `prefers-color-scheme` 与 `:root[data-theme='dark']` 覆盖同一套令牌，不另写一套组件样式。浅色、深色与标签色必须满足 WCAG AA 对比度，勾选框等控件边界不低于 3:1。
 - 字体分展示与正文两套：展示字体 `--font-display` 为自托管的 Outfit 可变字体（100–900，位于 `src/renderer/src/assets/fonts/`，SIL Open Font License 1.1），只含拉丁与数字字形，中文按字体栈自动接力系统黑体，因此不打包中文字体；正文 `--font-text` 使用系统字体栈。
 - 图标由本地 `src/renderer/src/components/Icon.tsx` 提供 16px 描边图标，不引入第三方图标库；导航与行内操作一律使用图标加可见文字，不单靠图标承载关键操作。
-- 品牌标识是独立的 `BrandMark` 组件（`src/renderer/src/components/BrandMark.tsx`）：一笔连续的“时波”单线图形，24×24 网格、线宽 1.7、圆头圆角；侧边栏以 18px 单色描边显示，不加底板，苔绿主色因此不再被标识占用。应用图标用同一图形反白放在苔绿圆角方块上（`build/icon.png`、`build/icon.icns`；Windows 的 `icon.ico` 由 electron-builder 从 PNG 生成，构建目录不保留 `icon.ico`）。
+- 品牌标识是独立的 `BrandMark` 组件（`src/renderer/src/components/BrandMark.tsx`）：一笔连续的“时波”单线图形，24×24 网格、线宽 1.7、圆头圆角；侧边栏以 18px 单色描边显示，不加底板，苔绿主色因此不再被标识占用。应用图标沿用同一图形，但改为浅色纸底承载苔绿墨迹（不是苔绿底反白图形）：深色 Dock 上底色与背景拉开约 13:1、墨迹与底色约 5.3:1（WCAG AA），解决了旧版苔绿方块在深色 Dock 上糊成一团的问题。
+- 应用图标的唯一真源是矢量母版 `build/icon.svg`，由 `npm run icon:build`（`scripts/build-icon.mjs`，用 sharp 光栅化）产出 `build/icon.png`（1024）、`resources/icon.png`（512）与 `build/icon.icns`；Windows 的 `icon.ico` 仍由 electron-builder 从 PNG 生成，构建目录不保留 `icon.ico`。改动母版后必须重跑该脚本。
+- 应用图标几何遵循 macOS 图标网格：1024 画布上放 824×824 圆角方块，四边各留 100px 透明，圆角为超椭圆（n=5）连续曲率，底部烘焙 28px 模糊半径、12px 向下、纯黑 50% 的投影。macOS 11–15 不会自动给第三方图标套 squircle 遮罩，圆角与透明留白必须由母版自己负责；同一套几何在 macOS 26 上也不会被套灰色底板。
+- 图标资源由 `scripts/build-icon.test.ts` 守住：画布透明留白、底板落在 824×824 网格、墨迹居中且不过小、墨迹与底色对比度不低于 4.5:1、底色在深色 Dock 上对比度不低于 7:1、icns 十档尺寸均无白边残留。macOS 的 legacy `.icns` 没有明暗变体机制，单张图标必须同时适配明暗两种 Dock。
 - 层级表达依赖 1px 发丝线与留白，阴影只用于弹窗、菜单、下拉和提示等浮层；常驻列表不套卡片。
 
 ## 开发约定

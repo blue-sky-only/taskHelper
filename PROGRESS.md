@@ -2,7 +2,9 @@
 
 ## 当前里程碑
 
-品牌标识重新设计完成：侧边栏原「苔绿圆角方块 + “时”字」换成单线“时波”图形（一笔连续、四段竖笔高低错落，参照 MiniMax 标志工艺），与 `Icon` 组件同用 24×24 网格与圆头圆角描边；标识改为单色描边、不加底板，苔绿主色只留给按钮、选中态与焦点环。应用图标同步换成苔绿圆角底 + 反白时波，替掉 Electron 默认图标。设计取舍见 [`docs/superpowers/specs/2026-11-27-brand-mark-design.md`](docs/superpowers/specs/2026-11-27-brand-mark-design.md)。
+应用图标重设计完成：原「苔绿圆角方块 + 反白时波」换成「浅色纸底 + 苔绿墨迹」——苔绿从大面积色块改为墨迹，底色在深色 Dock 上与背景拉开约 13:1、墨迹与底色约 5.3:1（WCAG AA），明暗两种 Dock 都清晰。几何同步改为 macOS 图标网格：1024 画布上放 824×824 连续曲率圆角方块、四边各留 100px 透明、底部烘焙 28px 投影（旧图形的圆角外是白色不透明且无投影）。时波图形不变，但按图标这一媒介重新定尺寸：墨迹占底板宽约 52%、描边比侧栏更重、按墨迹包围盒归心。图标改为矢量母版 `build/icon.svg` + `npm run icon:build` 生成三份资源，并由 `scripts/build-icon.test.ts` 守住网格与对比度。打包产物经 macOS 自身图标渲染通道核对，明暗底色下均无白框与灰色底板。设计与依据见 [`docs/superpowers/specs/2026-11-28-app-icon-redesign.md`](docs/superpowers/specs/2026-11-28-app-icon-redesign.md)。
+
+品牌标识重新设计完成：侧边栏原「苔绿圆角方块 + “时”字」换成单线“时波”图形（一笔连续、四段竖笔高低错落，参照 MiniMax 标志工艺），与 `Icon` 组件同用 24×24 网格与圆头圆角描边；标识改为单色描边、不加底板，苔绿主色只留给按钮、选中态与焦点环。设计取舍见 [`docs/superpowers/specs/2026-11-27-brand-mark-design.md`](docs/superpowers/specs/2026-11-27-brand-mark-design.md)。
 
 应用名称已由 TaskHelper 统一改为“时间清单”：主进程启动时调用 `app.setName` 覆盖开发模式下的默认应用名，窗口标题、侧边栏品牌标识与设置文案、托盘提示和启动失败弹窗同步改名；打包配置 `productName` 改为“时间清单”，打包产物为 `时间清单.app`，macOS 注册名、菜单栏与窗口标题均为“时间清单”。内部标识（`appId`、SQLite 文件名、npm 包名、IPC 通道）保持不变；并固定 `userData` 目录名（`src/main/user-data.ts`），避免改名导致本机数据目录迁移、既有数据失联。
 

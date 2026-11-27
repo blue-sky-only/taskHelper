@@ -30,6 +30,16 @@ npm run build
 npm run build:mac
 ```
 
+## 应用图标
+
+应用图标的唯一真源是矢量母版 `build/icon.svg`，改动后重新生成资源：
+
+```sh
+npm run icon:build
+```
+
+该命令产出 `build/icon.png`（1024，electron-builder 的母版）、`resources/icon.png`（512，运行时资源）与 `build/icon.icns`（macOS）。Windows 的 `icon.ico` 由 electron-builder 在打包时从 PNG 生成。几何与对比度由 `scripts/build-icon.test.ts` 校验。
+
 ## 项目资料
 
 - 产品需求与验收：[`docs/requirements.md`](docs/requirements.md)
