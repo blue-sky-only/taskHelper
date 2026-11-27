@@ -8,3 +8,4 @@ coverage
 *.log*
 .superpowers/
 .zcode/
+build/icon.iconset/

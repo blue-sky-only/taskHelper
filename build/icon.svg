@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  时间清单 应用图标母版（唯一真源）
+
+  几何遵循 macOS 应用图标网格（Apple 官方论坛 670578 / 761179）：
+  - 画布 1024×1024，macOS 不会自动给第三方图标套 squircle 遮罩，圆角必须自己画；
+  - 图标主体 824×824 居中于画布，四边各留 100px 透明；
+  - 圆角为超椭圆（n=5）连续曲率，与 Apple 圆角半径 185.4 的观感等效；
+  - 底部烘焙投影：28px 模糊半径、12px 向下位移、纯黑 50%，让图标与 Dock 底色脱开。
+
+  配色：浅色纸底承载苔绿墨迹。深色 Dock 上底色与背景拉开约 13:1，
+  墨迹与底色约 5.6:1（WCAG AA），浅色 Dock 靠内描边与投影分隔。
+
+  修改本文件后必须重新执行 npm run icon:build，产物为
+  build/icon.png、build/icon.icns、resources/icon.png。
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- macOS 圆角方块：824×824 居中，四边 100px 透明留白 -->
+    <path
+      id="squircle"
+      d="M 924 512
+         C 924 713.03 928.37 812.96 870.67 870.67
+         C 812.96 928.37 713.03 924 512 924
+         C 310.97 924 211.04 928.37 153.33 870.67
+         C 95.63 812.96 100 713.03 100 512
+         C 100 310.97 95.63 211.04 153.33 153.33
+         C 211.04 95.63 310.97 100 512 100
+         C 713.03 100 812.96 95.63 870.67 153.33
+         C 928.37 211.04 924 310.97 924 512 Z"
+    />
+
+    <!-- 纸底：Apple System Light 思路的浅色渐变，避免死白 -->
+    <linearGradient id="tileFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FBF9F4" />
+      <stop offset="1" stop-color="#EBE6DA" />
+    </linearGradient>
+
+    <!-- 顶部内高光，给底板一点体积感 -->
+    <linearGradient id="tileSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.85" />
+      <stop offset="0.22" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- 烘焙投影：28px 模糊半径 / 12px 向下 / 纯黑 50% -->
+    <filter id="tileShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000000" flood-opacity="0.5" />
+    </filter>
+
+    <clipPath id="tileClip">
+      <use href="#squircle" />
+    </clipPath>
+  </defs>
+
+  <!-- 底板（自带投影） -->
+  <use href="#squircle" fill="url(#tileFill)" filter="url(#tileShadow)" />
+
+  <!-- 顶部高光 -->
+  <g clip-path="url(#tileClip)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#tileSheen)" />
+  </g>
+
+  <!-- 内描边：浅色 Dock 上把底板边缘勾出来，深色 Dock 上不影响 -->
+  <g clip-path="url(#tileClip)">
+    <use href="#squircle" fill="none" stroke="#171717" stroke-opacity="0.12" stroke-width="5" />
+  </g>
+
+  <!--
+    时波：与 src/renderer/src/components/BrandMark.tsx 同一条路径（24×24 网格）。
+    图标为独立媒介，笔画比侧栏更重（2.0 / 网格宽 ≈ 底板宽 5.3%），
+    墨迹占底板宽约 52%，并按含描边墨迹的包围盒归心：墨迹中心 (12.85, 11.4) → (12, 12)。
+  -->
+  <g transform="translate(512 512) scale(21.75) translate(-12.85 -11.4)">
+    <path
+      d="M4 15.4V9.6c0-.9.7-1.6 1.6-1.6h2.4c.9 0 1.4.7 1.4 1.6v5.8c0 .9.6 1.6 1.5 1.6h2c.9 0 1.5-.7 1.5-1.6V7.4c0-.9.6-1.6 1.5-1.6h1.9c.9 0 1.5.7 1.5 1.6v5.6c0 .9.7 1.6 1.6 1.6h.8"
+      fill="none"
+      stroke="#3F6B52"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+</svg>
