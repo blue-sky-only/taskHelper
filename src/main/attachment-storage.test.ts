@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, relative, sep } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -247,6 +247,61 @@ describe('附件资料文件服务', () => {
       data: { taskId }
     })
     expect(storage.list({ taskId })).toEqual({ ok: true, data: [] })
+    database.close()
+  })
+
+  it('重新选择资料目录后，既有任务的资料仍然可以访问', async () => {
+    const { database, groupId, rootPath, storage } = fixture()
+    await storage.setRootDirectory({ path: rootPath })
+    const taskId = await createTask(database, groupId, storage, rootPath)
+    const source = join(directory!, '原始说明.txt')
+    writeFileSync(source, '原始内容')
+    const added = await storage.addFilesToTask({ taskId, paths: [source] })
+    if (!added.ok) throw new Error('资料应复制成功')
+    const attachment = added.data.added[0]
+
+    // 重新选择资料目录只用于新建任务，已有任务文件夹不移动，资料仍应可用。
+    const anotherRoot = join(directory!, '新资料')
+    mkdirSync(anotherRoot)
+    expect(await storage.setRootDirectory({ path: anotherRoot })).toEqual({
+      ok: true,
+      data: anotherRoot
+    })
+
+    const found = await storage.get({ id: attachment.id })
+    expect(found.ok).toBe(true)
+    if (!found.ok) throw new Error('更换资料目录后既有资料应仍可访问')
+    expect(readFileSync(found.data.absolutePath, 'utf8')).toBe('原始内容')
+    database.close()
+  })
+
+  it('资料副本无法删除时保留资料索引并报错', async () => {
+    const { database, groupId, rootPath, storage } = fixture()
+    await storage.setRootDirectory({ path: rootPath })
+    const taskId = await createTask(database, groupId, storage, rootPath)
+    const source = join(directory!, '只读说明.txt')
+    writeFileSync(source, '原始内容')
+    const added = await storage.addFilesToTask({ taskId, paths: [source] })
+    if (!added.ok) throw new Error('资料应复制成功')
+    const attachment = added.data.added[0]
+    const taskFolder = database
+      .prepare('SELECT folder_path FROM attachment_tasks WHERE id = ?')
+      .get(taskId) as { folder_path: string }
+    const filesDirectory = join(taskFolder.folder_path, 'files')
+    chmodSync(filesDirectory, 0o555)
+
+    const result = await storage.remove({ id: attachment.id })
+
+    chmodSync(filesDirectory, 0o755)
+    // 以特权用户运行时权限检查会被绕过，此时删除仍会成功。
+    if (typeof process.getuid === 'function' && process.getuid() === 0) {
+      expect(result.ok).toBe(true)
+      database.close()
+      return
+    }
+    expect(result).toMatchObject({ ok: false, error: { code: 'INTERNAL' } })
+    const listed = storage.list({ taskId })
+    expect(listed.ok && listed.data).toHaveLength(1)
     database.close()
   })
 })
