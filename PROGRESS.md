@@ -81,7 +81,7 @@
 - 文件名预填的真实页面回归检查确认：拖入 `验收资料.txt` 后，当前源码 Electron 表单显示 `验收资料`；单元界面测试同时覆盖拖放和粘贴路径，并断言保存的任务名称不含扩展名。
 - Windows 窗口生命周期行为测试验证关闭时隐藏并创建单一托盘、双击/打开菜单恢复窗口、退出菜单触发应用退出并允许窗口正常关闭；macOS 分支不创建托盘且不阻止窗口关闭。Windows 真实系统托盘和打包产物尚未验证。
 - Windows 登录启动设置未生效时，IPC 返回 Windows 系统“启动应用”指引；macOS 继续返回“登录项”指引。行为测试覆盖这两个平台文案分支。
-- macOS 交叉构建 Windows x64 与 ARM64 NSIS 安装包：[`TaskHelper-1.0.0-windows-x64-setup.exe`](/dist/TaskHelper-1.0.0-windows-x64-setup.exe) 和 [`TaskHelper-1.0.0-windows-arm64-setup.exe`](/dist/TaskHelper-1.0.0-windows-arm64-setup.exe)。PE 检查确认应用与 `better-sqlite3` 原生模块架构匹配；安装器未签名，且未在 Windows 实机安装或启动。
+- macOS 交叉构建 Windows x64 与 ARM64 NSIS 安装包：`dist/TaskHelper-1.0.0-windows-x64-setup.exe` 与 `dist/TaskHelper-1.0.0-windows-arm64-setup.exe`。PE 检查确认应用与 `better-sqlite3` 原生模块架构匹配；安装器未签名，且未在 Windows 实机安装或启动。
 - Electron Builder 配置显式排除 `dist/` 与 `dist-*`，避免历史安装包和目录包被重新打入 `app.asar`；干净交叉包的 `app.asar` 为 1.2 MB，验证不含旧构建目录。
 - SQLite v1→v2 升级测试证明旧分组和临时事项保留；附件任务归档门槛、恢复和子任务独立状态由行为测试覆盖。
 - 附件存储行为测试覆盖根目录校验与持久化、安全任务目录、同名文件冲突处理、逐文件失败反馈、源文件保留和阻止任务内自复制。
